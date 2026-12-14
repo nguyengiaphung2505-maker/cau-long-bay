@@ -35,7 +35,7 @@ canvas{display:block;width:100%;height:100%}
 <div id="menu"><div id="mbox">
 <h1>CẦU LÔNG BAY</h1>
 <p>Cần tròn bên trái: kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
-<p>Nút HẤT CẦU đánh bổng sâu, BỎ NHỎ thả cầu sát lưới. Nút SMASH khi cầu ở cao, đang nhảy thì thành JUMP SMASH. Ai đạt 11 điểm trước thì thắng.</p>
+<p>Giữ nút HẤT CẦU rồi thả: giữ lâu thì hất cao sâu, bấm nhanh thì đẩy thấp. BỎ NHỎ thả cầu gần lưới. Nút SMASH khi cầu ở cao, đang nhảy thì thành JUMP SMASH. Ai đạt 11 điểm trước thì thắng.</p>
 <div class="row"><button id="bFs" style="background:#7a5cff">⛶ Toàn màn hình</button></div>
 <div class="row"><button id="bCpu" style="background:#5c8dff">Đấu với máy</button><button id="bHost" style="background:#22b07d">Tạo phòng online</button></div>
 <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Mã" aria-label="Mã phòng"><button id="bJoin" style="background:#ff5a3c">Vào phòng</button></div>
@@ -108,12 +108,17 @@ function doShot(pl,type,pw){
   else if(type==='drive'){let tx=net+d*(2.5+pw*3.2);let w;for(let k=0;k<6;k++){w=aimFlat(x,y,d,tx,15+pw*6);if(sim(x,y,w.vx,w.vy).netOk)break;tx+=d*0.6;if((tx-deep)*d>-0.3)tx=deep-d*0.3}v=w;label='TẠT'}
   else if(type==='clear'){
     let tx=deep-d*rnd(0.35,1.3);
-    if(human(pl)){tx=deep-d*(5.2-4.9*Math.min(1,pw));if(pw>1.12)tx=deep+d*(pw-1.12)*4}
+    if(human(pl)){pw=Math.max(0,Math.min(1,pw));tx=deep-d*(4.6-4.2*pw)}
     if(!human(pl)){const r=Math.random();
       if(r<0.06)tx=deep+d*rnd(0.15,0.6); // CPU sometimes hits out
       else if(r<0.36)tx=net+d*rnd(2.6,4.2); // short clear: chance to smash
     }
-    v=aimClear(x,y,d,tx,y<1.3?54:42);label=y<1.3?'HẤT':(human(pl)?(pw>1.12?'MẠNH QUÁ!':pw>0.8?'HẤT SÂU':'HẤT NGẮN'):null);
+    if(human(pl)){ // short hold = low flat push, long hold = high deep clear
+      const a0=(y<1.3?38:22)+pw*(y<1.3?24:30);v=null;
+      for(let a=a0;a<75;a+=5){const w=aimClear(x,y,d,tx,a);if(sim(x,y,w.vx,w.vy).netOk){v=w;break}}
+      if(!v)v=aimClear(x,y,d,tx,75);
+      label=pw<0.35?'ĐẨY CẦU':pw<0.8?'HẤT':'HẤT CAO SÂU!';
+    }else{v=aimClear(x,y,d,tx,y<1.3?54:42);label=y<1.3?'HẤT':null}
   }else{ // smash
     const air=pl.y>0.15, good=y>=2.15;
     // jump direction: +1 = jumping forward toward the net (the "2 o'clock" jump), 0 = straight up, -1 = jumping back
@@ -169,18 +174,22 @@ const outSeq={};                    // guest's own input counters
 const stickVal=x=>{const a=Math.min(1,Math.max(0,(Math.abs(x)-0.12)/0.5));return Math.sign(x)*a*a*(3-2*a)};
 function localMove(){const k=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0);return k||stickVal(joy.x)}
 function ctrlMove(pl){if(pl===P)return isGuest()?0:localMove();return mode==='online'?remote.mx:0}
-function press(id){
+function press(id,pw){
   if(state==='menu'||state==='wait')return;
   if(state==='over'){if(!isGuest())newGame();return}
   const pl=mePl();
-  if(isGuest()){outSeq[id]=(outSeq[id]||0)+1;sendInput();return}
-  act(pl,id,localMove());
+  if(isGuest()){if(pw!=null)outPow=Math.round(pw*100)/100;outSeq[id]=(outSeq[id]||0)+1;sendInput();return}
+  act(pl,id,localMove(),pw);
 }
-function act(pl,id,mv){
+// HẤT CẦU charges while held: release to hit. Longer hold = higher and deeper.
+const CHARGE_T=0.6;let charge=null,outPow=0.85;
+function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait'||charge)return;charge={src,t:0}}
+function chargeEnd(src){if(!charge||charge.src!==src)return;const pw=Math.min(1,charge.t/CHARGE_T);charge=null;press('hit',pw)}
+function act(pl,id,mv,pw){
   if(id==='jump')jump(pl,false,mv);
   else if(id==='jumpBack')jump(pl,true,mv);
   else if(id==='dive')dive(pl,Math.abs(mv)>0.3?Math.sign(mv):Math.sign(sh.x-pl.x)||pl.dir);
-  else if(id==='hit')swing(pl,'clear',0.85);
+  else if(id==='hit')swing(pl,'clear',pw==null?0.85:pw);
   else if(id==='smash')swing(pl,'smash',0.9);
   else if(id==='drop')swing(pl,'drop',0);
 }
@@ -205,16 +214,16 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();const p=toLogical(e);
   if(p.x<W*0.5&&joy.id===null){joy.id=e.pointerId;
     joy.cx=Math.max(110,Math.min(W*0.5-110,p.x));joy.cy=Math.max(260,Math.min(H-110,p.y));joy.x=0;joy.y=0;joy.up=false;joyUpdate(p)}
   else if(p.x>=W*0.5){let best=null,bd=1e9;for(const b of ABTN){const q=b.pos(),dd=Math.hypot(p.x-q.x,p.y-q.y)/b.r;if(dd<bd){bd=dd;best=b}}
-    if(best&&bd<1.9){abDown[e.pointerId]=best.id;press(best.id)}}
+    if(best&&bd<1.9){abDown[e.pointerId]=best.id;if(best.id==='hit')chargeStart('p'+e.pointerId);else press(best.id)}}
 });
-const up=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=0;joy.y=0;joy.up=false;joy.dn=false;if(isGuest())sendInput()}delete abDown[e.pointerId]};
+const up=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=0;joy.y=0;joy.up=false;joy.dn=false;if(isGuest())sendInput()}chargeEnd('p'+e.pointerId);delete abDown[e.pointerId]};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyUpdate(toLogical(e))});
 addEventListener('keydown',e=>{if(e.repeat||e.target&&e.target.tagName==='INPUT')return;keys[e.code]=true;
   const me=mePl(),back=me.dir>0?(keys.ArrowLeft||keys.KeyA):(keys.ArrowRight||keys.KeyD);
-  const m={ArrowUp:back?'jumpBack':'jump',KeyW:back?'jumpBack':'jump',ArrowDown:'dive',KeyS:'dive',Space:'hit',KeyJ:'hit',KeyK:'smash',KeyL:'drop',Enter:'hit'}[e.code];
+  const m={ArrowUp:back?'jumpBack':'jump',KeyW:back?'jumpBack':'jump',ArrowDown:'dive',KeyS:'dive',Space:'hit',KeyJ:'hit',KeyK:'smash',KeyL:'drop',Enter:'hit'}[e.code];if(m==='hit'){e.preventDefault();chargeStart('k'+e.code);return}
   if(m){e.preventDefault();press(m)}if(isGuest())sendInput()});
-addEventListener('keyup',e=>{keys[e.code]=false;if(isGuest())sendInput()});
+addEventListener('keyup',e=>{keys[e.code]=false;chargeEnd('k'+e.code);if(isGuest())sendInput()});
 
 // ---------- online (room capability) ----------
 const roomP=(window.claude&&window.claude.use)?window.claude.use('room').catch(()=>null):Promise.resolve(null);
@@ -287,7 +296,7 @@ function onPeers(peers){
         const sq=i.s&&typeof i.s==='object'?i.s:{};
         for(const id of ['jump','jumpBack','dive','hit','smash','drop']){const n=+sq[id]||0,o=remote.seen[id];
           if(o===undefined){remote.seen[id]=n;continue}
-          if(n>o){remote.seen[id]=n;if(state==='play'||state==='serve')act(C,id,remote.mx)}}}
+          if(n>o){remote.seen[id]=n;if(state==='play'||state==='serve')act(C,id,remote.mx,id==='hit'?Math.max(0,Math.min(1,+i.p||0)):undefined)}}remote.charge=!!i.c}
       if(state==='wait'){remote.seen={};newGame()}
     }else if(state!=='wait'&&state!=='menu'){state='wait';remote.mx=0}
   }else{
@@ -296,7 +305,7 @@ function onPeers(peers){
     else if(net.hostSeen&&!h){state='wait';net.hostSeen=false}
   }
 }
-function sendInput(){if(!isGuest())return;net.room.presence({in:{mx:Math.round(localMove()*100)/100,s:{...outSeq}}}).catch(()=>{})}
+function sendInput(){if(!isGuest())return;net.room.presence({in:{mx:Math.round(localMove()*100)/100,s:{...outSeq},p:outPow,c:charge?1:0}}).catch(()=>{})}
 const r3=v=>Math.round(v*1000)/1000;
 const PK=['x','y','vx','vy','swing','swingType','dive','down','diveDir','prep','split','backJump','ph','landT','face'];
 function snap(){
@@ -372,7 +381,8 @@ function updPlayer(pl,dt,moveDir){
   // racket preparation: elbow cocked behind the head when backing up, in the air, or a high shuttle is coming
   const incoming=state==='play'&&!sh.held&&lastHitter&&lastHitter!==pl.side;
   const mySide=pl.side==='p'?sh.x<NETX+2:sh.x>NETX-2;
-  const want=pl.dive>0||pl.down>0?0:(pl.y>0.05||pl.vx*pl.dir<-0.8||incoming&&mySide&&sh.y>2.0&&sh.vy<3)?1:0;
+  const chg=pl===mePl()?!!charge:(mode==='online'&&pl===C&&remote.charge);
+  const want=pl.dive>0||pl.down>0?0:(chg||pl.y>0.05||pl.vx*pl.dir<-0.8||incoming&&mySide&&sh.y>2.0&&sh.vy<3)?1:0;
   pl.prep+=(want-pl.prep)*Math.min(1,dt*9);
   const [a,b]=pl.side==='p'?[-0.9,NETX-0.35]:[NETX+0.35,L+0.9];pl.x=Math.max(a,Math.min(b,pl.x));
   if(pl.swing>0){pl.swing-=dt;tryHit(pl)}
@@ -409,7 +419,7 @@ function updCam(dt){
   const tM=Math.max(48,Math.min(76,(W-20)/(hi-lo),(GY-90)/top));
   const k=1-Math.pow(0.04,dt);M+=(tM-M)*k;camX+=((lo+hi)/2-camX)*k;
 }
-function update(dt){
+function update(dt){if(charge)charge.t+=dt;
   serveT+=dt;msgT+=dt;
   if(state==='point'&&msgT>1.6){if(msg.final){state='over'}else setupServe()}
   const pm=ctrlMove(P);updCam(dt);
@@ -646,6 +656,10 @@ function drawControls(){
   const downs=Object.values(abDown);
   for(const b of ABTN){const q=b.pos(),dn=downs.includes(b.id);ctx.globalAlpha=dn?0.95:0.7;ctx.fillStyle=dn?'#fff':b.col;
     ctx.beginPath();ctx.arc(q.x,q.y,dn?b.r-5:b.r,0,7);ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();
+    if(b.id==='hit'&&charge){const k=Math.min(1,charge.t/CHARGE_T);ctx.globalAlpha=1;ctx.lineWidth=10;ctx.lineCap='round';
+      ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.beginPath();ctx.arc(q.x,q.y,b.r+12,0,7);ctx.stroke();
+      ctx.strokeStyle=k<0.35?'#7fe0ff':k<0.8?'#3ee08a':'#ffd23a';ctx.beginPath();ctx.arc(q.x,q.y,b.r+12,-Math.PI/2,-Math.PI/2+k*Math.PI*2);ctx.stroke();ctx.lineCap='butt';
+      txt(k<0.35?'THẤP':k<0.8?'VỪA':'CAO SÂU',q.x,q.y-b.r-30,22,k<0.35?'#7fe0ff':k<0.8?'#3ee08a':'#ffd23a');ctx.textBaseline='middle'}
     ctx.globalAlpha=1;ctx.fillStyle=dn?'#222':'#fff';ctx.font=`800 ${b.id==='smash'?30:b.id==='drop'?19:21}px "Baloo 2",sans-serif`;ctx.fillText(b.label,q.x,q.y+2)}
   ctx.globalAlpha=1;ctx.textBaseline='alphabetic';
 }
