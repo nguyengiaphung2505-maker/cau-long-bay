@@ -33,6 +33,7 @@ canvas{display:block;width:100%;height:100%}
 #menu button.corner{position:fixed;top:12px;right:12px;width:48px;height:48px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,0.12);font-size:22px}
 #menu p.lead{margin-bottom:6px}#menu p.or{margin-top:10px;font-size:14px;opacity:0.8}
 #menu b{color:#fff}
+#menu button.lvb{display:flex;flex-direction:column;align-items:center;line-height:1.1;padding:8px 16px}#menu button.lvb span{font-size:13px;font-weight:600;opacity:0.9;margin-top:2px}
 .row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;margin:6px 0}
 #rot{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#1b1530;color:#fff;font:800 22px "Baloo 2",system-ui,sans-serif;text-align:center;padding:24px}
 #rot.on{display:flex}
@@ -52,6 +53,13 @@ canvas{display:block;width:100%;height:100%}
 <button id="bCpu" class="big" style="background:#5c8dff">▶ Đấu với máy</button>
 <button id="bOnline" class="big" style="background:#22b07d">👥 Chơi với bạn (online)</button>
 <button id="bHelp" class="small">❓ Cách chơi</button>
+</div>
+<div id="vCpu" class="view hide">
+<p class="lead">Chọn độ khó</p>
+<button class="big lvb" data-lv="easy" style="background:#3fb96b">EASY<span>Mới chơi, máy chậm và hay đánh hỏng</span></button>
+<button class="big lvb" data-lv="hard" style="background:#ff8a2a">HARD<span>Máy nhanh, smash mạnh, có bỏ nhỏ</span></button>
+<button class="big lvb" data-lv="imp" style="background:#c0263c">💀 IMPOSSIBLE<span id="impInfo">Siêu khó, gần như không mắc lỗi</span></button>
+<button class="small back">← Quay lại</button>
 </div>
 <div id="vOnline" class="view hide">
 <p class="lead">Một người tạo phòng rồi gửi mã 4 số cho người kia.</p>
@@ -114,7 +122,15 @@ const DOWN=0.78,REACH=1.2,SHOULDER=1.45,SWING=0.3;
 function mkP(side){return {side,dir:side==='p'?1:-1,x:side==='p'?3.6:9.8,y:0,vx:0,vy:0,swing:0,swingType:'',hitDone:false,lean:0,backJump:false,face:0,ph:0,dive:0,down:0,diveDir:1,split:0,diveHit:false,landT:0,prep:0,srv:0,srvType:'',srvPw:0.75}}
 let P,C,sh,state='intro',score={p:0,c:0},server='p',lastHitter=null,msg=null,msgT=0,pops=[],parts=[],shake=0,landMark=null,serveT=0,ai={},trail=[];
 const TARGET=11;
-function newGame(){score={p:0,c:0};server='p';setupServe()}
+// CPU levels. smart = aims away from you; mis = chance to misread a smash [very fast, near the net, other]
+function store0(k,d){try{const v=localStorage.getItem('clb_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}}
+const LEVELS={
+  easy:{name:'EASY',spd:3.4,react:[0.34,0.2],smash:0.3,smashAdd:0,mis:[0.75,0.45,0.6],out:0.12,short:0.45,drop:0,whiff:0.65,smart:false},
+  hard:{name:'HARD',spd:4.1,react:[0.2,0.11],smash:0.6,smashAdd:4,mis:[0.5,0.2,0.32],out:0.04,short:0.24,drop:0.15,whiff:0.4,smart:false},
+  imp:{name:'IMPOSSIBLE',spd:4.3,react:[0.14,0.08],smash:0.7,smashAdd:3,mis:[0.32,0.1,0.18],out:0.01,short:0.1,drop:0.25,whiff:0.25,smart:true}};
+let LV=store0('lv','hard');if(!LEVELS[LV])LV='hard';const lv=()=>LEVELS[LV];
+const store={get(k,d){try{const v=localStorage.getItem('clb_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('clb_'+k,JSON.stringify(v))}catch(e){}}};
+function newGame(){score={p:0,c:0};server='p';setupServe();if(mode==='cpu'&&LV==='imp')store.set('impTries',store.get('impTries',0)+1)}
 function setupServe(){
   P=mkP('p');C=mkP('c');P.x=server==='p'?3.6:4.2;C.x=server==='c'?9.8:9.2;
   sh={x:0,y:0,vx:0,vy:0,ang:0,held:true};lastHitter=null;landMark=null;trail=[];
@@ -133,14 +149,15 @@ function doShot(pl,type,pw){
   if(type==='serve'){if(human(pl)){const q=Math.max(0,Math.min(1,pw));v=aimClear(x,y,d,deep-d*(2.6-2.3*q),44+q*14)}else v=aimClear(x,y,d,deep-d*rnd(0.4,1.2),55);label=human(pl)?(pw>0.8?'GIAO CAO SÂU':'GIAO CẦU'):null}
   else if(type==='serveShort'){v=dropTo(net+d*rnd(2.0,2.6));label='GIAO NGẮN'}
   else if(type==='save'){v=aimClear(x,y,d,deep-d*rnd(1.2,3.2),68);label='CỨU CẦU!'}
-  else if(type==='drop'){v=dropTo(net+d*rnd(1.8,2.6));label='BỎ NHỎ'}
+  else if(type==='drop'){v=dropTo(net+d*(human(pl)?rnd(1.8,2.6):lv().smart?rnd(0.9,1.7):rnd(1.2,2.2)));label='BỎ NHỎ'}
   else if(type==='drive'){let tx=net+d*(2.5+pw*3.2);let w;for(let k=0;k<6;k++){w=aimFlat(x,y,d,tx,15+pw*6);if(sim(x,y,w.vx,w.vy).netOk)break;tx+=d*0.6;if((tx-deep)*d>-0.3)tx=deep-d*0.3}v=w;label='TẠT'}
   else if(type==='clear'){
     let tx=deep-d*rnd(0.35,1.3);
     if(human(pl)){pw=Math.max(0,Math.min(1,pw));tx=deep-d*(4.6-4.2*pw)}
-    if(!human(pl)){const r=Math.random();
-      if(r<0.06)tx=deep+d*rnd(0.15,0.6); // CPU sometimes hits out
-      else if(r<0.36)tx=net+d*rnd(2.6,4.2); // short clear: chance to smash
+    if(!human(pl)){const r=Math.random(),L0=lv();
+      if(r<L0.out)tx=deep+d*rnd(0.15,0.6); // CPU sometimes hits out
+      else if(r<L0.out+L0.short)tx=net+d*rnd(2.6,4.2); // short clear: chance to smash
+      else if(L0.smart)tx=P.x>NETX-3.2?deep-d*rnd(0.25,0.6):deep-d*rnd(0.4,1.0); // pushes you to the back line
     }
     if(human(pl)){ // short hold = low flat push, long hold = high deep clear
       const a0=(y<1.3?38:22)+pw*(y<1.3?24:30);v=null;
@@ -153,10 +170,10 @@ function doShot(pl,type,pw){
     // jump direction: +1 = jumping forward toward the net (the "2 o'clock" jump), 0 = straight up, -1 = jumping back
     const jd=air?Math.max(-1,Math.min(1,pl.vx*pl.dir/4)):0;
     const jBonus=air?(jd>=0?jd*7:jd*9):0;
-    const spd=good?(air?32:25)+jBonus+(human(pl)?Math.min(1,pw)*7:4):15;
+    const spd=good?(air?32:25)+jBonus+(human(pl)?Math.min(1,pw)*7:lv().smashAdd):15;
     // forward jump also hits steeper (closer to the net), back jump flatter and deeper
     let tx=good&&air?net+d*(jd>0.3?rnd(1.4,3.0):jd<-0.3?rnd(3.6,5.4):rnd(1.8,4.6)):net+d*rnd(good?1.8:3.2,good?4.6:5.6);
-    if(!human(pl))tx=net+d*rnd(2.2,5);
+    if(!human(pl))tx=lv().smart?(P.x<NETX-3.6?net+d*rnd(1.5,2.4):net+d*rnd(4.6,5.8)):net+d*rnd(2.2,5); // smart: smash where you are not
     for(let k=0;k<8;k++){v=aimFlat(x,y,d,tx,spd);if(sim(x,y,v.vx,v.vy).netOk)break;tx+=d*0.5;if((tx-deep)*d>-0.2){tx=deep-d*0.3}}
     label=good?(air?(jd>0.3?'JUMP SMASH TỚI!!':jd<-0.3?'SMASH LÙI':'JUMP SMASH!'):'SMASH!'):'ĐẬP NON';
     if(good){shake=air?(jd>0.3?20:jd<-0.3?8:14):7;sfx.smash()}else sfx.hit();
@@ -175,12 +192,13 @@ function planAI(){
   const s={...sh};const dt=1/60;const path=[];
   for(let t=0;t<8&&s.y>0;t+=dt){stepS(s,dt);path.push({x:s.x,y:s.y,vy:s.vy,t})}
   const apex=Math.max(...path.map(p=>p.y));
-  let intent=apex>3.6&&!sh.fast&&Math.random()<0.55?'smash':'clear';
+  const L0=lv();let intent=apex>3.6&&!sh.fast&&Math.random()<L0.smash?'smash':'clear';
   let hitH=intent==='smash'?2.75:(sh.fast?1.1:1.7);
   let pt=path.find(p=>p.vy<0&&p.y<=hitH&&p.x>NETX+0.4);
-  if(!pt){intent='clear';pt=path.find(p=>p.vy<0&&p.y<=1.2&&p.x>NETX+0.3)||path[path.length-1];hitH=pt.y}
-  const spd0=Math.hypot(sh.vx,sh.vy);let miss=sh.fast&&Math.random()<(spd0>38?0.55:pt.x<NETX+2.5?0.25:0.4)?rnd(-1.4,1.4):0;
-  ai={tx:Math.min(14.2,Math.max(7.1,pt.x+0.3+miss)),intent,react:sh.fast?0.12:0.22,hitH,tHit:pt.t/TS,clock:0};
+  if(intent==='clear'&&!sh.fast&&Math.random()<L0.drop*(L0.smart&&P.x<NETX-3.5?2:1))intent='drop';
+  if(!pt){intent=intent==='drop'?'drop':'clear';pt=path.find(p=>p.vy<0&&p.y<=1.2&&p.x>NETX+0.3)||path[path.length-1];hitH=pt.y}
+  const spd0=Math.hypot(sh.vx,sh.vy);let miss=sh.fast&&Math.random()<(spd0>38?L0.mis[0]:pt.x<NETX+2.5?L0.mis[1]:L0.mis[2])?rnd(-1.4,1.4):0;
+  ai={tx:Math.min(14.2,Math.max(7.1,pt.x+0.3+miss)),intent,react:sh.fast?L0.react[1]:L0.react[0],hitH,tHit:pt.t/TS,clock:0};
 }
 
 // ---------- input ----------
@@ -273,11 +291,13 @@ function goFull(toggle){
 }
 function lockLand(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}
 $('bFs').onclick=()=>goFull(true);
-function menuView(v){for(const id of ['vMain','vOnline','vHelp'])$(id).classList.toggle('hide',id!==v)}
+function menuView(v){for(const id of ['vMain','vCpu','vOnline','vHelp'])$(id).classList.toggle('hide',id!==v)}
 $('bOnline').onclick=()=>{menuView('vOnline');status('')};$('bHelp').onclick=()=>{menuView('vHelp');status('')};
 document.querySelectorAll('#menu .back').forEach(b=>b.onclick=()=>{menuView('vMain');status('')});
-for(const id of ['bCpu','bHost','bJoin'])$(id).addEventListener('click',()=>{if(matchMedia('(pointer:coarse)').matches&&!isFull())goFull(false)});
-$('bCpu').onclick=()=>{leaveNet();mode='cpu';showMenu(false);newGame()};
+for(const el of [...document.querySelectorAll('#menu .lvb'),$('bHost'),$('bJoin')])el.addEventListener('click',()=>{if(matchMedia('(pointer:coarse)').matches&&!isFull())goFull(false)});
+$('bCpu').onclick=()=>{menuView('vCpu');status('');impInfo()};
+function impInfo(){const a=store.get('impTries',0),w=store.get('impWins',0);$('impInfo').textContent=w?'Bạn đã thắng '+w+' lần! (thử '+a+' lần)':a?'Đã thử '+a+' lần, chưa thắng':'Siêu khó, gần như không mắc lỗi'}
+document.querySelectorAll('#menu .lvb').forEach(b=>b.onclick=()=>{LV=b.dataset.lv;store.set('lv',LV);leaveNet();mode='cpu';showMenu(false);newGame()});
 // Fallback when the page runs outside Claude (own website or a local file): direct peer-to-peer link with PeerJS.
 // It mimics the small part of the room API this game uses (presence + onPeers + leave).
 function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
@@ -392,7 +412,7 @@ function guestUpdate(dt){
 const DIVE_NET=2.15; // body stops this far from the net when diving at it, so the racket never reaches the net
 function dive(pl,dir){if(pl.y>0.01||pl.dive>0||pl.down>0||state==='point'||state==='serve')return;
   if(dir===pl.dir&&Math.abs(NETX-pl.x)<DIVE_NET+0.4)return; // too close to the net to dive at it
-  pl.dive=0.42;pl.diveDir=dir;pl.vx=dir*6.6;pl.vy=1.4;pl.diveHit=!human(pl)&&Math.random()<0.45;pl.swing=0;sfx.jump();}
+  pl.dive=0.42;pl.diveDir=dir;pl.vx=dir*6.6;pl.vy=1.4;pl.diveHit=!human(pl)&&Math.random()<lv().whiff;pl.swing=0;sfx.jump();}
 function jump(pl,back,mv){if(pl.y>0.01||pl.dive>0||pl.down>0||state==='point'||state==='serve')return;pl.vy=back?3.3:3.6;pl.backJump=back;
   pl.vx=back?-pl.dir*4.0:(human(pl)?(mv||0)*4.2:pl.vx);sfx.jump()}
 function swing(pl,type,pw){
@@ -422,7 +442,7 @@ function updPlayer(pl,dt,moveDir){
     pl.vx=t<0.3?pl.vx*Math.pow(0.04,dt):t<0.78?pl.diveDir*1.6:pl.vx*Math.pow(0.0005,dt)}
   else if(onG){
     // accelerate / brake smoothly instead of snapping to full speed
-    const tgt=moveDir*(human(pl)?4.3:4.0),dv=tgt-pl.vx,acc=Math.abs(tgt)>Math.abs(pl.vx)&&Math.sign(tgt)===Math.sign(pl.vx||tgt)?26:38;
+    const tgt=moveDir*(human(pl)?4.3:lv().spd),dv=tgt-pl.vx,acc=Math.abs(tgt)>Math.abs(pl.vx)&&Math.sign(tgt)===Math.sign(pl.vx||tgt)?26:38;
     pl.vx+=Math.max(-acc*dt,Math.min(acc*dt,dv));pl.backJump=false;
     pl.ph+=pl.vx*dt*2.4*pl.dir;
   }
@@ -461,16 +481,16 @@ function aiMove(dt){
     const dist=Math.hypot(sh.x-C.x,sh.y-(C.y+SHOULDER));
     const gap=sh.x-C.x;
     if(sh.vy<0&&sh.y<1.0&&sh.x>NETX&&Math.abs(gap)>0.9&&Math.abs(gap)<2.4&&sh.y/(-sh.vy)<0.4&&C.dive<=0&&C.down<=0&&C.y<=0)dive(C,Math.sign(gap));
-    if(C.swing<=0&&dist<(sh.fast?0.9:1.0)&&(sh.x-C.x)*C.dir>-0.5){swing(C,ai.intent==='smash'&&sh.y>2.15?'smash':'clear')}
+    if(C.swing<=0&&dist<(sh.fast?0.9:1.0)&&(sh.x-C.x)*C.dir>-0.5){swing(C,ai.intent==='smash'&&sh.y>2.15?'smash':ai.intent==='drop'?'drop':'clear')}
   }
-  if(state==='serve'&&server==='c'&&serveT>1.1)swing(C,'clear');
+  if(state==='serve'&&server==='c'&&serveT>1.1)swing(C,Math.random()<lv().drop?'drop':'clear');
   return want;
 }
 function endRally(winner,text){
   if(state!=='play')return;state='point';msgT=0;score[winner]++;server=winner;
   msg={text,w:winner};
   winner===mePl().side?sfx.point():sfx.lose();
-  const s=score;if((s.p>=TARGET||s.c>=TARGET)&&Math.abs(s.p-s.c)>=2||s.p>=15||s.c>=15){msg.final=true}
+  const s=score;if((s.p>=TARGET||s.c>=TARGET)&&Math.abs(s.p-s.c)>=2||s.p>=15||s.c>=15){msg.final=true;if(mode==='cpu'&&LV==='imp'&&s.p>s.c)store.set('impWins',store.get('impWins',0)+1)}
 }
 function updCam(dt){
   // keep both players and the shuttle in view, zoom in as close as possible
@@ -777,14 +797,15 @@ function draw(){
   if(state==='intro'){drawIntro();return}
   // scoreboard
   ctx.fillStyle='rgba(15,10,35,0.75)';rr(W/2-150,14,300,64,18);ctx.fill();
-  const nm=mode==='cpu'?['BẠN','MÁY']:isGuest()?['BẠN BÈ','BẠN']:['BẠN','BẠN BÈ'];
+  const nm=mode==='cpu'?['BẠN','MÁY '+lv().name]:isGuest()?['BẠN BÈ','BẠN']:['BẠN','BẠN BÈ'];
   txt(nm[0],W/2-100,58,nm[0].length>4?20:24,'#7fb2ff');txt(nm[1],W/2+100,58,nm[1].length>4?20:24,'#ff8a96');
   txt(score.p+' - '+score.c,W/2,64,46,'#fff');
   if(state==='serve'&&server===mePl().side)txt('Giữ HẤT CẦU để giao cao sâu, BỎ NHỎ để giao ngắn',W/2,128,30,'#ffe14d');
   const mine=mePl().side,opp=mode==='cpu'?'Máy':'Bạn bè';
   if((state==='point'||state==='over')&&msg){const good=msg.w===mine;txt(msg.text,W/2,250,58,good?'#5cffb0':'#ff7a6a');txt(good?'Bạn ghi điểm!':opp+' ghi điểm',W/2,300,32,'#fff')}
   if(state==='over'){ctx.fillStyle='rgba(15,10,35,0.7)';ctx.fillRect(0,0,W,H);const win=(score.p>score.c)===(mine==='p');
-    txt(win?'BẠN THẮNG!':opp.toUpperCase()+' THẮNG',W/2,260,90,win?'#5cffb0':'#ff7a6a');txt(score.p+' - '+score.c,W/2,340,56);txt(isGuest()?'Chờ chủ phòng bấm chơi lại':'Chạm để chơi lại',W/2,420,34,'#ffe14d')}
+    txt(win?'BẠN THẮNG!':opp.toUpperCase()+' THẮNG',W/2,260,90,win?'#5cffb0':'#ff7a6a');txt(score.p+' - '+score.c,W/2,340,56);txt(isGuest()?'Chờ chủ phòng bấm chơi lại':'Chạm để chơi lại',W/2,420,34,'#ffe14d')
+    if(win&&mode==='cpu'&&LV==='imp')txt('BẠN ĐÃ HẠ GỤC IMPOSSIBLE!',W/2,180,44,'#ffe14d')}
   if(state==='wait'){ctx.fillStyle='rgba(15,10,35,0.75)';ctx.fillRect(0,0,W,H);
     if(net&&net.role==='host'){txt('MÃ PHÒNG',W/2,230,40,'#d9d2ff');txt(net.code,W/2,330,120,'#ffe14d');txt('Gửi mã này cho bạn. Bạn mở game, nhập mã và bấm Vào phòng.',W/2,410,30,'#fff');txt('Đang chờ bạn vào...',W/2,460,30,'#5cffb0');
       if(performance.now()-net.t0>30000)txt('Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.',W/2,510,24,'#ffb3a8')}
