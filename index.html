@@ -27,10 +27,17 @@ canvas{display:block;width:100%;height:100%}
 #menu button{font:800 19px "Baloo 2",system-ui,sans-serif;border:0;border-radius:14px;padding:10px 16px;margin:5px;min-height:48px;color:#fff;cursor:pointer}
 #menu input{font:800 24px "Baloo 2",system-ui,sans-serif;width:120px;text-align:center;border-radius:12px;border:3px solid #fff;padding:6px;background:#211845;color:#fff;letter-spacing:4px}
 .row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;margin:6px 0}
+#rot{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#1b1530;color:#fff;font:800 22px "Baloo 2",system-ui,sans-serif;text-align:center;padding:24px}
+#rot.on{display:flex}
+#rot .ph{width:70px;height:120px;border:5px solid #fff;border-radius:14px;position:relative;animation:rotp 1.8s ease-in-out infinite}
+#rot .ph:after{content:"";position:absolute;left:50%;bottom:6px;width:14px;height:4px;margin-left:-7px;border-radius:2px;background:#fff}
+#rot small{font-weight:600;font-size:15px;color:#d9d2ff;max-width:300px}
+@keyframes rotp{0%,20%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(-90deg)}}
 #st{min-height:22px;color:#ffe14d!important;font-weight:800}
 </style>
 </head>
 <body>
+<div id="rot"><div class="ph"></div><div>Xoay ngang điện thoại để chơi</div><small>Nếu màn hình không xoay, hãy tắt khóa xoay màn hình của điện thoại.</small></div>
 <canvas id="c" aria-label="Màn chơi cầu lông 2D"></canvas>
 <div id="menu" class="hide"><div id="mbox">
 <h1>CẦU LÔNG BAY</h1>
@@ -760,7 +767,6 @@ function draw(){
     topBtn(FS_BTN.x,FS_BTN.y,26,()=>{ctx.beginPath();const fx=FS_BTN.x,fy=FS_BTN.y,k=isFull()?-1:1;
       for(const [sx2,sy2] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const cx2=fx+sx2*11,cy2=fy+sy2*11;ctx.moveTo(cx2,cy2-sy2*7*k);ctx.lineTo(cx2,cy2);ctx.lineTo(cx2-sx2*7*k,cy2)}ctx.stroke()});
     if(mode==='online'&&net){txt(isGuest()?'Bạn là bên ĐỎ':'Bạn là bên XANH',W/2,108,24,isGuest()?'#ff8a96':'#7fb2ff')}}
-  if(innerHeight>innerWidth*1.1){ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(0,H/2-50,W,100);txt('↻ Xoay ngang điện thoại để chơi dễ hơn',W/2,H/2+14,40,'#ffe14d')}
 }
 
 // ---------- intro: lights up, a jump smash rally, the logo slams in ----------
@@ -822,7 +828,16 @@ function drawIntro(){
 }
 function endIntro(){state='menu';showMenu(true);sfx.hit();P=mkP('p');C=mkP('c');sh={x:3,y:1,vx:0,vy:0,ang:0,held:true};pops=[];trail=[];parts=[];shake=0;lastHitter=null}
 let last=performance.now();
+const touchDev=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
+const portrait=()=>touchDev&&innerHeight>innerWidth;
+const rotEl=document.getElementById('rot');
+// try to hold landscape wherever the browser allows it (Android in fullscreen / installed app)
+addEventListener('pointerdown',()=>{if(touchDev)lockLand()},{passive:true});
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)lockLand()});
 function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
+  const pt=portrait();rotEl.classList.toggle('on',pt);
+  if(pt){if(charge)charge=null;draw();requestAnimationFrame(loop);
+    if(net&&net.role==='host'&&now-net.lastSend>200){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}return} // paused while upright
   if(state==='intro')updIntro(dt);else if(isGuest())guestUpdate(dt);else if(state!=='menu'&&state!=='over'&&state!=='wait')update(dt);else updCam(dt);
   if(net&&net.role==='host'&&now-net.lastSend>(net.room&&net.room.p2p?30:45)){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
   draw();requestAnimationFrame(loop)}
