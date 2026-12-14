@@ -93,7 +93,8 @@ addEventListener('resize',resize);resize();
 
 // ---------- audio ----------
 let ac=null;
-function snd(f,d,type,vol,slide){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type||'square';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*(slide||0.5),n+d);g.gain.setValueAtTime(vol||0.15,n);g.gain.exponentialRampToValueAtTime(0.001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)}catch(e){}}
+function snd(f,d,type,vol,slide){if(RESIM)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type||'square';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*(slide||0.5),n+d);g.gain.setValueAtTime(vol||0.15,n);g.gain.exponentialRampToValueAtTime(0.001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)}catch(e){}}
+let RESIM=false,rb=null;
 const sfx={hit:()=>snd(900,0.07,'triangle',0.3,0.6),smash:()=>{snd(1400,0.12,'sawtooth',0.22,0.3);snd(180,0.2,'square',0.15)},
   jump:()=>snd(300,0.12,'sine',0.12,2),point:()=>snd(660,0.25,'sine',0.18,1.5),lose:()=>snd(220,0.35,'sawtooth',0.15),net:()=>snd(120,0.25,'square',0.18)};
 
@@ -115,7 +116,9 @@ function aimFlat(x,y,dir,tx,spd){
   for(let i=0;i<24;i++){const m=(lo+hi)/2,a=m*Math.PI/180,r=sim(x,y,dir*Math.cos(a)*spd,Math.sin(a)*spd);if((r.x-x)*dir<(tx-x)*dir)lo=m;else hi=m}
   const a=(lo+hi)/2*Math.PI/180;return {vx:dir*Math.cos(a)*spd,vy:Math.sin(a)*spd};
 }
-const rnd=(a,b)=>a+Math.random()*(b-a);
+// gameplay randomness is seeded so both phones in an online match roll the same numbers
+let rngS=12345;function RNG(){rngS=(rngS+0x6D2B79F5)|0;let t=rngS;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}
+const rnd=(a,b)=>a+RNG()*(b-a), vrnd=(a,b)=>a+Math.random()*(b-a);
 
 // ---------- game state ----------
 const DOWN=0.78,REACH=1.2,SHOULDER=1.45,SWING=0.3;
@@ -183,8 +186,8 @@ function doShot(pl,type,pw){
   const r=sim(sh.x,sh.y,sh.vx,sh.vy);landMark={x:r.x,side:r.x<NETX?'p':'c'};
   if(label)pops.push({x:sh.x,y:sh.y+0.4,t:0,text:label,col:type==='smash'?'#ff5a3c':'#7fe3ff'});
   if(type==='smash'||type==='drive')pops.push({x:sh.x,y:sh.y-0.15,t:0,text:Math.round(Math.hypot(sh.vx,sh.vy)*3.6*TS)+' km/h',col:'#ffe14d'});
-  if(pl.side==='p')planAI();
-  for(let i=0;i<8;i++)parts.push({x:sh.x,y:sh.y,vx:rnd(-3,3),vy:rnd(-1,3),t:0,col:'#fff'});
+  if(pl.side==='p'&&mode==='cpu')planAI();
+  for(let i=0;i<8;i++)parts.push({x:sh.x,y:sh.y,vx:vrnd(-3,3),vy:vrnd(-1,3),t:0,col:'#fff'});
 }
 
 // CPU plans where to intercept the shuttle
@@ -219,13 +222,15 @@ let mode='cpu',net=null;
 const isGuest=()=>!!(net&&net.role==='guest');
 const human=pl=>pl===P||mode==='online';
 const mePl=()=>isGuest()?C:P;
-const remote={mx:0,seen:{}};       // guest's inputs as seen by the host
+const remote={mx:0,seen:{}};
+const simIn={p:{mx:0,c:0},c:{mx:0,c:0}}; // inputs of the tick being simulated (rollback mode)       // guest's inputs as seen by the host
 const outSeq={};                    // guest's own input counters
 const stickVal=x=>{const a=Math.min(1,Math.max(0,(Math.abs(x)-0.12)/0.5));return Math.sign(x)*a*a*(3-2*a)};
 function localMove(){const k=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0);return k||stickVal(joy.x)}
-function ctrlMove(pl){if(pl===P)return isGuest()?0:localMove();return mode==='online'?remote.mx:0}
+function ctrlMove(pl){if(rb)return simIn[pl===P?'p':'c'].mx;if(pl===P)return isGuest()?0:localMove();return mode==='online'?remote.mx:0}
 function press(id,pw){
   if(state==='menu'||state==='wait')return;
+  if(rb){rb.pend.push([id,pw==null?-1:Math.round(pw*100)]);return}
   if(state==='over'){if(!isGuest())newGame();return}
   const pl=mePl();
   if(isGuest()){if(pw!=null)outPow=Math.round(pw*100)/100;outSeq[id]=(outSeq[id]||0)+1;sendInput();return}
@@ -236,6 +241,7 @@ const CHARGE_T=0.6;let charge=null,outPow=0.85;
 function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait'||charge)return;charge={src,t:0}}
 function chargeEnd(src){if(!charge||charge.src!==src)return;const pw=Math.min(1,charge.t/CHARGE_T);charge=null;press('hit',pw)}
 function act(pl,id,mv,pw){
+  if(state==='over'){if(rb&&pl===P&&id==='hit')newGame();return}
   if(id==='jump')jump(pl,false,mv);
   else if(id==='jumpBack')jump(pl,true,mv);
   else if(id==='dive')dive(pl,Math.abs(mv)>0.3?Math.sign(mv):Math.sign(sh.x-pl.x)||pl.dir);
@@ -280,7 +286,7 @@ const roomP=(window.claude&&window.claude.use)?window.claude.use('room').catch((
 const $=id=>document.getElementById(id),menuEl=$('menu'),stEl=$('st');
 function showMenu(v){menuEl.classList.toggle('hide',!v)}
 function status(t){stEl.textContent=t}
-async function leaveNet(){const n=net;net=null;mode='cpu';if(n){try{n.unsub&&n.unsub()}catch(e){}try{await n.room.leave()}catch(e){}}}
+async function leaveNet(){const n=net;net=null;rb=null;mode='cpu';if(n){try{n.unsub&&n.unsub()}catch(e){}try{await n.room.leave()}catch(e){}}}
 function toMenu(){leaveNet();state='menu';showMenu(true);status('');menuView('vMain')}
 // full screen: real Fullscreen API where the browser allows it (Android/desktop), plus landscape lock;
 // on iPhone use Share > Add to Home Screen (manifest + apple meta tags open it without browser bars)
@@ -309,15 +315,16 @@ async function peerRoom(role,code){
   const id='caulongbay-v1-'+code,opts=window.PEER_OPTS||{};
   const peer=role==='host'?new window.Peer(id,opts):new window.Peer(opts);
   await new Promise((ok,no)=>{peer.on('open',ok);peer.on('error',no);setTimeout(()=>no({type:'timeout'}),12000)});
-  let conn=null,theirs=null,mine={},pend=null;const hs=[];
+  let conn=null,theirs=null,mine={},pend=null;const hs=[],mh=[];
   const emit=()=>{const arr=[{peer:'me',sameTab:true,isMe:true,kind:'viewer',presence:mine}];
     if(conn&&theirs)arr.push({peer:'them',sameTab:false,isMe:false,kind:'viewer',presence:theirs});hs.forEach(h=>{try{h({peers:arr})}catch(e){}})};
-  const attach=c=>{conn=c;c.on('open',()=>{c.send(mine)});c.on('data',d=>{if(d&&typeof d==='object'){theirs=d;emit()}});c.on('close',()=>{if(conn===c){conn=null;theirs=null;emit()}})};
+  const attach=c=>{conn=c;c.on('open',()=>{c.send(mine)});c.on('data',d=>{if(d&&typeof d==='object'){if(d.__m){for(const h of mh)try{h(d.__m)}catch(e){console.error(e)}return}theirs=d;emit()}});c.on('close',()=>{if(conn===c){conn=null;theirs=null;emit()}})};
   if(role==='host')peer.on('connection',c=>{if(conn&&conn.open)conn.close();attach(c)});
   else{const tryConn=()=>{if(!conn||!conn.open)attach(peer.connect(id,{serialization:'json'}))};tryConn();peer.on('error',e=>{if(e&&e.type==='peer-unavailable')setTimeout(tryConn,2500)})}
   let lastTx=0;const tx=()=>{pend=null;lastTx=performance.now();if(conn&&conn.open)try{conn.send(mine)}catch(e){}};
   return {p2p:true,presence:async p=>{Object.assign(mine,p);if(pend)return;const w=16-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
     onPeers:h=>{hs.push(h);setTimeout(emit,0);return()=>{}},
+    send:m=>{if(conn&&conn.open)try{conn.send({__m:m})}catch(e){}},onMsg:h=>mh.push(h),
     leave:async()=>{try{peer.destroy()}catch(e){}}};
 }
 async function goOnline(role,code){
@@ -332,6 +339,7 @@ async function goOnline(role,code){
       status(t==='unavailable-id'?'Mã phòng này đang có người dùng, bấm Tạo phòng lại nhé.':
         'Không kết nối online được. Nếu đang mở trong Claude: cần đăng nhập và được chủ game mời bằng email. Hoặc mở bản game trên trang web riêng.');return}
   }
+  rb=null;if(room.onMsg)room.onMsg(rbRecv);
   net={role,code,room,hostSeen:false,t0:performance.now(),lastSend:0,lastLh:null,lastTot:0};mode='online';
   try{await room.presence({role,v:1})}catch(e){}
   net.unsub=room.onPeers(ch=>onPeers(ch.peers),()=>{});
@@ -353,10 +361,14 @@ function onPeers(peers){
         for(const id of ['jump','jumpBack','dive','hit','smash','drop']){const n=+sq[id]||0,o=remote.seen[id];
           if(o===undefined){remote.seen[id]=n;continue}
           if(n>o){remote.seen[id]=n;if(state==='play'||state==='serve')act(C,id,remote.mx,id==='hit'?Math.max(0,Math.min(1,+i.p||0)):undefined)}}remote.charge=!!i.c}
-      if(state==='wait'){remote.seen={};newGame()}
-    }else if(state!=='wait'&&state!=='menu'){state='wait';remote.mx=0}
+      if(state==='wait'&&!rb){remote.seen={};if(net.room.p2p&&net.room.send){const seed=(Math.random()*2147483647)|0,id=Date.now()%1e9;rbStart(seed,id);net.room.presence({start:{seed,id}}).catch(()=>{})}else newGame()}
+    }else if(state!=='wait'&&state!=='menu'){state='wait';remote.mx=0;rb=null}
   }else{
     const h=others.find(p=>p.presence&&p.presence.role==='host');
+    if(h&&net.room.p2p&&net.room.send){const st=h.presence.start;net.hostSeen=true;
+      if(st&&typeof st==='object'&&(!rb||rb.id!==st.id))rbStart(+st.seed|0,st.id);
+      return}
+    if(!h&&net.hostSeen&&rb){state='wait';rb=null;net.hostSeen=false;return}
     if(h&&h.presence.g&&typeof h.presence.g==='object'){net.hostSeen=true;applySnap(h.presence.g)}
     else if(net.hostSeen&&!h){state='wait';net.hostSeen=false}
   }
@@ -456,7 +468,7 @@ function updPlayer(pl,dt,moveDir){
   // racket preparation: elbow cocked behind the head when backing up, in the air, or a high shuttle is coming
   const incoming=state==='play'&&!sh.held&&lastHitter&&lastHitter!==pl.side;
   const mySide=pl.side==='p'?sh.x<NETX+2:sh.x>NETX-2;
-  const chg=pl===mePl()?!!charge:(mode==='online'&&pl===C&&remote.charge);
+  const chg=rb?!!simIn[pl===P?'p':'c'].c:pl===mePl()?!!charge:(mode==='online'&&pl===C&&remote.charge);
   const want=pl.dive>0||pl.down>0?0:(chg||pl.y>0.05||pl.vx*pl.dir<-0.8||incoming&&mySide&&sh.y>2.0&&sh.vy<3)?1:0;
   pl.prep+=(want-pl.prep)*Math.min(1,dt*9);
   let [a,b]=pl.side==='p'?[-0.9,NETX-0.35]:[NETX+0.35,L+0.9];
@@ -502,10 +514,10 @@ function updCam(dt){
   const tM=Math.max(48,Math.min(76,(W-20)/(hi-lo),(GY-90)/top));
   const k=1-Math.pow(0.04,dt);M+=(tM-M)*k;camX+=((lo+hi)/2-camX)*k;
 }
-function update(dt){if(charge)charge.t+=dt;
+function update(dt){
   serveT+=dt;msgT+=dt;
   if(state==='point'&&msgT>1.6){if(msg.final){state='over'}else setupServe()}
-  const pm=ctrlMove(P);updCam(dt);
+  const pm=ctrlMove(P);if(!rb)updCam(dt);
   updPlayer(P,dt,state==='point'?0:pm);
   updPlayer(C,dt,mode==='cpu'?aiMove(dt):(state==='point'?0:ctrlMove(C)));
   if(sh.held){placeHeld()}
@@ -518,7 +530,7 @@ function update(dt){if(charge)charge.t+=dt;
           const half=sh.x<NETX?'p':'c',inB=sh.x>=0&&sh.x<=L;
           const loser=inB?half:lastHitter;const winner=loser==='p'?'c':'p';
           endRally(winner,sh.netHit?'CHẠM LƯỚI':inB?'CẦU RƠI TRONG SÂN':'RA NGOÀI');
-          for(let k=0;k<14;k++)parts.push({x:sh.x,y:0,vx:rnd(-2,2),vy:rnd(0.5,3),t:0,col:'#ffe9a8'});
+          for(let k=0;k<14;k++)parts.push({x:sh.x,y:0,vx:vrnd(-2,2),vy:vrnd(0.5,3),t:0,col:'#ffe9a8'});
         }
         sh.vx=0;sh.vy=0;break}
     }
@@ -636,7 +648,7 @@ function drawDive(pl,col,u){
   else drawRig(p,pl,col,u,dd);
   // speed lines in flight, dust in slide
   if(pl.dive>0&&pl.y>0.02){ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=3;for(let i=0;i<3;i++){const y=-30-i*14,x0=-40*dd-i*10*dd;ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0-40*dd,y);ctx.stroke()}}
-  if(Math.abs(pl.vx)>1&&pl.y<0.05&&Math.random()<0.6)parts.push({x:pl.x+rnd(-0.3,0.3),y:0.03,vx:rnd(-0.8,0.8)-pl.vx*0.15,vy:rnd(0.4,1.4),t:0.15,col:'#e8c9a0'});
+  if(Math.abs(pl.vx)>1&&pl.y<0.05&&Math.random()<0.6)parts.push({x:pl.x+vrnd(-0.3,0.3),y:0.03,vx:vrnd(-0.8,0.8)-pl.vx*0.15,vy:vrnd(0.4,1.4),t:0.15,col:'#e8c9a0'});
 }
 function drawPlayer(pl){
   const d=pl.dir,fx=sx(pl.x),fy=sy(pl.y),u=80/72;
@@ -717,7 +729,7 @@ function drawPlayer(pl){
       const e2=seg(shX,shY,pv[0],26,d),h2=seg(e2[0],e2[1],pv[1],24,d),q=seg(h2[0],h2[1],pv[2],50,d);k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])}
     ctx.stroke()}
   ctx.restore();
-  if((pl.dive>0&&pl.y<=0.05)||(!air&&pl.down<=0&&spd>2.5&&Math.random()<0.15))parts.push({x:pl.x,y:0.02,vx:rnd(-1,1)-pl.vx*0.2,vy:rnd(0.3,1.2),t:0.2,col:'#e8c9a0'});
+  if((pl.dive>0&&pl.y<=0.05)||(!air&&pl.down<=0&&spd>2.5&&Math.random()<0.15))parts.push({x:pl.x,y:0.02,vx:vrnd(-1,1)-pl.vx*0.2,vy:vrnd(0.3,1.2),t:0.2,col:'#e8c9a0'});
 }
 function drawShuttle(){
   for(let i=0;i<trail.length;i++){const t=trail[i];if(!t.f&&!sh.held)continue;if(!t.f)continue;ctx.fillStyle=`rgba(255,${120+i*8},80,${i/trail.length*0.6})`;ctx.beginPath();ctx.arc(sx(t.x),sy(t.y),3+i*0.4,0,7);ctx.fill()}
@@ -844,7 +856,7 @@ function updIntro(dt){
       pops.push({text:'JUMP SMASH!!',x:sh.x,y:sh.y+0.6,t:0,col:'#ff7a4d'},{text:'182 km/h',x:sh.x+0.3,y:sh.y-0.1,t:0,col:'#ffe14d'})}
     const u=(tc-1.2)/0.3;sh.fast=true;sh.x=lerp(sh.x0,10.6,u);sh.y=lerp(sh.y0,0.02,u);sh.ang=Math.atan2(0.02-sh.y0,10.6-sh.x0);
     trail.push({x:sh.x,y:sh.y,f:true});if(trail.length>14)trail.shift()}
-  else{if(sh.y>0.02){sh.y=0.02}if(!sh.landed){sh.landed=1;for(let i=0;i<14;i++)parts.push({x:sh.x,y:0.05,vx:rnd(-2,2),vy:rnd(1,3),t:0,col:'#fff'})}if(trail.length)trail.shift()}
+  else{if(sh.y>0.02){sh.y=0.02}if(!sh.landed){sh.landed=1;for(let i=0;i<14;i++)parts.push({x:sh.x,y:0.05,vx:vrnd(-2,2),vy:vrnd(1,3),t:0,col:'#fff'})}if(trail.length)trail.shift()}
   for(const p of parts){p.t+=dt;p.vy-=6*dt;p.x+=p.vx*dt;p.y+=p.vy*dt}parts=parts.filter(p=>p.t<0.7);
   for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<1.1);shake*=Math.pow(0.02,dt);
 }
@@ -878,6 +890,67 @@ function drawIntro(){
     if(lt>0.9){ctx.globalAlpha=0.55+0.45*Math.sin(t*5);txt('CHẠM ĐỂ BẮT ĐẦU',W/2,H-50,40,'#ffe14d')}ctx.globalAlpha=1}
 }
 function endIntro(){state='menu';showMenu(true);sfx.hit();P=mkP('p');C=mkP('c');sh={x:3,y:1,vx:0,vy:0,ang:0,held:true};pops=[];trail=[];parts=[];shake=0;lastHitter=null}
+// ---------- rollback netcode: both phones run the same match, only button presses travel ----------
+// Each side simulates fixed 60 Hz ticks. Your own presses show up at once; the friend's are predicted
+// (same stick as last time, no new presses). When their real presses arrive and differ, the game
+// rewinds to that tick and replays to now. The host also sends its state once a second to fix any drift.
+const RB_D=2,RB_W=24,RB_DT=1/60;
+const blankIn=()=>({m:0,c:0,e:[]});
+function rbStart(seed,id){
+  rb={id,tick:0,acc:0,me:isGuest()?'c':'p',op:isGuest()?'p':'c',inp:{p:{},c:{}},used:{},states:{},rk:RB_D-1,rollTo:1e9,pend:[],
+      rct:0,radv:0,skipT:0,ack:-1,lastSync:0,rolls:0,maxRoll:0,fixes:0,skips:0};
+  for(let t=0;t<RB_D;t++){rb.inp.p[t]=blankIn();rb.inp.c[t]=blankIn()}
+  rngS=seed||1;mode='online';newGame();
+}
+const RB_SNAP=()=>JSON.stringify({P,C,sh,state,score,server,lastHitter,msg,msgT,serveT,landMark,pops,trail,rngS});
+function rbLoad(str){const o=JSON.parse(str);P=o.P;C=o.C;sh=o.sh;state=o.state;score=o.score;server=o.server;lastHitter=o.lastHitter;msg=o.msg;msgT=o.msgT;serveT=o.serveT;landMark=o.landMark;pops=o.pops;trail=o.trail;rngS=o.rngS}
+function rbPredict(side,t){const k=rb.inp[side];if(k[t])return k[t];let q=t-1;while(q>=0&&!k[q]&&t-q<RB_W*3)q--;const l=q>=0&&k[q]?k[q]:blankIn();return {m:l.m,c:l.c,e:[]}}
+function rbStep(){
+  const t=rb.tick;rb.states[t]=RB_SNAP();delete rb.states[t-RB_W*3];
+  const ip=rbPredict('p',t),ic=rbPredict('c',t);rb.used[t]={p:ip,c:ic};delete rb.used[t-RB_W*3];
+  simIn.p.mx=ip.m/100;simIn.p.c=ip.c;simIn.c.mx=ic.m/100;simIn.c.c=ic.c;
+  for(const [pl,i] of [[P,ip],[C,ic]])for(const ev of i.e)act(pl,ev[0],i.m/100,ev[1]<0?undefined:ev[1]/100);
+  update(RB_DT);rb.tick++;
+}
+const sameIn=(a,b)=>a&&b&&a.m===b.m&&a.c===b.c&&JSON.stringify(a.e)===JSON.stringify(b.e);
+function rbRecv(m){
+  if(!rb||!m||typeof m!=='object')return;
+  if(Array.isArray(m.i)&&Number.isFinite(m.t0)){const side=rb.op;
+    m.i.forEach((a,k)=>{const t=m.t0+k;if(rb.inp[side][t]||!Array.isArray(a))return;
+      const v={m:Math.max(-100,Math.min(100,a[0]|0)),c:a[1]?1:0,e:Array.isArray(a[2])?a[2].filter(e=>Array.isArray(e)&&['jump','jumpBack','dive','hit','smash','drop'].includes(e[0])).map(e=>[e[0],+e[1]|0]):[]};
+      rb.inp[side][t]=v;delete rb.inp[side][t-600];
+      if(t<rb.tick&&rb.used[t]&&!sameIn(rb.used[t][side],v))rb.rollTo=Math.min(rb.rollTo,t)});
+    while(rb.inp[side][rb.rk+1])rb.rk++;
+    if(Number.isFinite(m.ak))rb.ack=Math.max(rb.ack,m.ak);
+    if(Number.isFinite(m.ct)){rb.rct=m.ct;rb.radv=+m.adv||0}}
+  if(m.sy&&rb.me==='c'&&Number.isFinite(m.sy.t)&&typeof m.sy.s==='string'){const t=m.sy.t; // host's confirmed state
+    if(t<rb.tick&&rb.states[t]&&rb.rk>=t-1&&rb.states[t]!==m.sy.s){rb.states[t]=m.sy.s;rb.rollTo=Math.min(rb.rollTo,t);rb.fixes++}}
+}
+function rbSend(){
+  const me=rb.me,hi=rb.tick+RB_D,lo=Math.max(rb.ack+1,hi-40),arr=[];
+  for(let t=lo;t<=hi;t++){const v=rb.inp[me][t];if(!v)break;arr.push([v.m,v.c,v.e])}
+  const msg={t0:lo,i:arr,ak:rb.rk,ct:rb.tick,adv:rb.tick-rb.rct};
+  if(me==='p'&&rb.tick-rb.lastSync>=60){const t=Math.min(rb.tick-1,rb.rk+1);if(rb.states[t]){msg.sy={t,s:rb.states[t]};rb.lastSync=rb.tick}}
+  net.room.send(msg);
+}
+function rbFrame(dt){
+  // rewind and replay when the friend's real presses differ from the guess
+  if(rb.rollTo<rb.tick){const t0=rb.rollTo,end=rb.tick,keep=parts;
+    rbLoad(rb.states[t0]);rb.tick=t0;RESIM=true;while(rb.tick<end)rbStep();RESIM=false;parts=keep;
+    rb.rolls++;rb.maxRoll=Math.max(rb.maxRoll,end-t0)}
+  rb.rollTo=1e9;
+  rb.acc+=dt;let n=0;
+  while(rb.acc>=RB_DT&&n<4){
+    if(rb.tick-rb.rk>RB_W){rb.acc=Math.min(rb.acc,RB_DT);break} // friend too far behind: wait for them
+    // keep both phones in step: the one that runs ahead skips a tick now and then
+    if((rb.tick-rb.rct)-rb.radv>3&&rb.tick-rb.skipT>12){rb.skipT=rb.tick;rb.acc-=RB_DT;rb.skips++;continue}
+    rb.acc-=RB_DT;n++;
+    rb.inp[rb.me][rb.tick+RB_D]={m:Math.round(Math.max(-1,Math.min(1,localMove()))*100),c:charge?1:0,e:rb.pend.splice(0)};
+    rbStep();rbSend();
+  }
+  if(rb.acc>RB_DT*4)rb.acc=RB_DT*4;
+  updCam(dt);
+}
 let last=performance.now();
 const touchDev=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 const portrait=()=>touchDev&&innerHeight>innerWidth;
@@ -885,15 +958,15 @@ const rotEl=document.getElementById('rot');
 // try to hold landscape wherever the browser allows it (Android in fullscreen / installed app)
 addEventListener('pointerdown',()=>{if(touchDev)lockLand()},{passive:true});
 document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)lockLand()});
-function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
+function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;if(charge)charge.t+=dt;
   const pt=portrait();rotEl.classList.toggle('on',pt);
-  if(pt){if(charge)charge=null;draw();requestAnimationFrame(loop);
+  if(pt&&!rb){if(charge)charge=null;draw();requestAnimationFrame(loop);
     if(net&&net.role==='host'&&now-net.lastSend>200){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}return} // paused while upright
-  if(state==='intro')updIntro(dt);else if(isGuest())guestUpdate(dt);else if(state!=='menu'&&state!=='over'&&state!=='wait')update(dt);else updCam(dt);
-  if(net&&net.role==='host'&&now-net.lastSend>(net.room&&net.room.p2p?30:45)){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
+  if(state==='intro')updIntro(dt);else if(rb)rbFrame(dt);else if(isGuest())guestUpdate(dt);else if(state!=='menu'&&state!=='over'&&state!=='wait')update(dt);else updCam(dt);
+  if(net&&!rb&&net.role==='host'&&now-net.lastSend>(net.room&&net.room.p2p?30:45)){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
   draw();requestAnimationFrame(loop)}
 introReset();
-window.__game={endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
+window.__game={get rb(){return rb},RB_SNAP,endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
 requestAnimationFrame(loop);
 }
 </script>
