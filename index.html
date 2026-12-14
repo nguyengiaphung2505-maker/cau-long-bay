@@ -116,12 +116,16 @@ function doShot(pl,type,pw){
     v=aimClear(x,y,d,tx,y<1.3?54:42);label=y<1.3?'HẤT':(human(pl)?(pw>1.12?'MẠNH QUÁ!':pw>0.8?'HẤT SÂU':'HẤT NGẮN'):null);
   }else{ // smash
     const air=pl.y>0.15, good=y>=2.15;
-    const spd=good?(air?32:25)+(human(pl)?Math.min(1,pw)*7:4):15;
-    let tx=net+d*rnd(good?1.8:3.2,good?4.6:5.6);
+    // jump direction: +1 = jumping forward toward the net (the "2 o'clock" jump), 0 = straight up, -1 = jumping back
+    const jd=air?Math.max(-1,Math.min(1,pl.vx*pl.dir/4)):0;
+    const jBonus=air?(jd>=0?jd*7:jd*9):0;
+    const spd=good?(air?32:25)+jBonus+(human(pl)?Math.min(1,pw)*7:4):15;
+    // forward jump also hits steeper (closer to the net), back jump flatter and deeper
+    let tx=good&&air?net+d*(jd>0.3?rnd(1.4,3.0):jd<-0.3?rnd(3.6,5.4):rnd(1.8,4.6)):net+d*rnd(good?1.8:3.2,good?4.6:5.6);
     if(!human(pl))tx=net+d*rnd(2.2,5);
     for(let k=0;k<8;k++){v=aimFlat(x,y,d,tx,spd);if(sim(x,y,v.vx,v.vy).netOk)break;tx+=d*0.5;if((tx-deep)*d>-0.2){tx=deep-d*0.3}}
-    label=good?(air?'JUMP SMASH!':'SMASH!'):'ĐẬP NON';
-    if(good){shake=air?14:7;sfx.smash()}else sfx.hit();
+    label=good?(air?(jd>0.3?'JUMP SMASH TỚI!!':jd<-0.3?'SMASH LÙI':'JUMP SMASH!'):'SMASH!'):'ĐẬP NON';
+    if(good){shake=air?(jd>0.3?20:jd<-0.3?8:14):7;sfx.smash()}else sfx.hit();
   }
   if(type!=='smash')sfx.hit();
   sh.vx=v.vx;sh.vy=v.vy;sh.held=false;lastHitter=pl.side;{const o=pl===P?C:P;if(o.y<=0&&o.dive<=0&&o.down<=0)o.split=0.28}sh.fast=type==='smash'&&y>=2.15;
@@ -140,7 +144,7 @@ function planAI(){
   let hitH=intent==='smash'?2.75:(sh.fast?1.1:1.7);
   let pt=path.find(p=>p.vy<0&&p.y<=hitH&&p.x>NETX+0.4);
   if(!pt){intent='clear';pt=path.find(p=>p.vy<0&&p.y<=1.2&&p.x>NETX+0.3)||path[path.length-1];hitH=pt.y}
-  let miss=sh.fast&&Math.random()<(pt.x<NETX+2.5?0.25:0.4)?rnd(-1.4,1.4):0;
+  const spd0=Math.hypot(sh.vx,sh.vy);let miss=sh.fast&&Math.random()<(spd0>38?0.55:pt.x<NETX+2.5?0.25:0.4)?rnd(-1.4,1.4):0;
   ai={tx:Math.min(14.2,Math.max(7.1,pt.x+0.3+miss)),intent,react:sh.fast?0.12:0.22,hitH,tHit:pt.t/TS,clock:0};
 }
 
