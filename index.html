@@ -104,7 +104,7 @@ function doShot(pl,type,pw){
   if(type==='serve'){v=aimClear(x,y,d,deep-d*rnd(0.4,1.2),55);}
   else if(type==='serveShort'){v=dropTo(net+d*rnd(2.0,2.6));label='GIAO NGẮN'}
   else if(type==='save'){v=aimClear(x,y,d,deep-d*rnd(1.2,3.2),68);label='CỨU CẦU!'}
-  else if(type==='drop'){v=dropTo(net+d*rnd(0.5,1.5));label='BỎ NHỎ'}
+  else if(type==='drop'){v=dropTo(net+d*rnd(1.8,2.6));label='BỎ NHỎ'}
   else if(type==='drive'){let tx=net+d*(2.5+pw*3.2);let w;for(let k=0;k<6;k++){w=aimFlat(x,y,d,tx,15+pw*6);if(sim(x,y,w.vx,w.vy).netOk)break;tx+=d*0.6;if((tx-deep)*d>-0.3)tx=deep-d*0.3}v=w;label='TẠT'}
   else if(type==='clear'){
     let tx=deep-d*rnd(0.35,1.3);
