@@ -263,7 +263,8 @@ async function peerRoom(role,code){
   const attach=c=>{conn=c;c.on('open',()=>{c.send(mine)});c.on('data',d=>{if(d&&typeof d==='object'){theirs=d;emit()}});c.on('close',()=>{if(conn===c){conn=null;theirs=null;emit()}})};
   if(role==='host')peer.on('connection',c=>{if(conn&&conn.open)conn.close();attach(c)});
   else{const tryConn=()=>{if(!conn||!conn.open)attach(peer.connect(id,{serialization:'json'}))};tryConn();peer.on('error',e=>{if(e&&e.type==='peer-unavailable')setTimeout(tryConn,2500)})}
-  return {presence:async p=>{Object.assign(mine,p);if(!pend)pend=setTimeout(()=>{pend=null;if(conn&&conn.open)try{conn.send(mine)}catch(e){}},30)},
+  let lastTx=0;const tx=()=>{pend=null;lastTx=performance.now();if(conn&&conn.open)try{conn.send(mine)}catch(e){}};
+  return {p2p:true,presence:async p=>{Object.assign(mine,p);if(pend)return;const w=16-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
     onPeers:h=>{hs.push(h);setTimeout(emit,0);return()=>{}},
     leave:async()=>{try{peer.destroy()}catch(e){}}};
 }
@@ -319,8 +320,15 @@ function snap(){
 function applySnap(g){
   try{
     const ap=(pl,a)=>{if(!Array.isArray(a))return;PK.forEach((k,i)=>{const v=a[i];if(k==='swingType')pl[k]=String(v||'');else if(k==='backJump')pl[k]=!!v;else if(Number.isFinite(+v))pl[k]=+v})};
+    const keep=[P,C].map(pl=>[pl.x,pl.y,pl.vx]),shOld=[sh.x,sh.y,sh.held];
     ap(P,g.P);ap(C,g.C);
-    if(Array.isArray(g.sh)){[sh.x,sh.y,sh.vx,sh.vy,sh.ang]=g.sh.slice(0,5).map(Number);sh.held=!!g.sh[5];sh.fast=!!g.sh[6]}
+    [P,C].forEach((pl,i)=>{const [ox,oy,ovx]=keep[i];if(!Number.isFinite(ox))return;
+      const ex=pl.x-ox,ey=pl.y-oy;if(Math.abs(ex)<2.5&&state!=='point'){pl.cx=ex;pl.x=ox}else pl.cx=0;
+      if(Math.abs(ey)<1.5){pl.cy=ey;pl.y=oy}else pl.cy=0;
+      if(pl===C&&isGuest()&&pl.dive<=0&&pl.down<=0)pl.vx=ovx}); // own runner: keep the locally predicted speed
+    if(Array.isArray(g.sh)){[sh.x,sh.y,sh.vx,sh.vy,sh.ang]=g.sh.slice(0,5).map(Number);sh.held=!!g.sh[5];sh.fast=!!g.sh[6];
+      const ex=sh.x-shOld[0],ey=sh.y-shOld[1];
+      if(!sh.held&&!shOld[2]&&Math.hypot(ex,ey)<1.2){sh.cx=ex;sh.cy=ey;sh.x=shOld[0];sh.y=shOld[1]}else{sh.cx=0;sh.cy=0}}
     const st=['serve','play','point','over','wait'].includes(g.st)?g.st:'wait';
     if(Array.isArray(g.sc)){const tot=(+g.sc[0])+(+g.sc[1]);if(tot>net.lastTot&&st==='point'){(g.m&&g.m[1]==='c')?sfx.point():sfx.lose()}net.lastTot=tot;score={p:+g.sc[0]||0,c:+g.sc[1]||0}}
     if(g.lh!==net.lastLh&&g.lh){sh.fast?sfx.smash():sfx.hit()}net.lastLh=g.lh;lastHitter=g.lh||null;
@@ -334,9 +342,19 @@ function applySnap(g){
 }
 function guestUpdate(dt){
   serveT+=dt;updCam(dt);
-  for(const pl of [P,C]){pl.x+=pl.vx*dt;if(pl.y>0||pl.vy>0){pl.vy-=G*dt;pl.y=Math.max(0,pl.y+pl.vy*dt)}
+  for(const pl of [P,C]){
+    const own=pl===C&&isGuest();
+    // own player: move right away from the local stick (prediction), the host's position is blended in slowly
+    if(own&&pl.y<=0&&pl.dive<=0&&pl.down<=0&&pl.srv<=0&&state!=='point'){const tgt=localMove()*4.3,dv=tgt-pl.vx,acc=Math.abs(tgt)>Math.abs(pl.vx)&&Math.sign(tgt)===Math.sign(pl.vx||tgt)?26:38;
+      pl.vx+=Math.max(-acc*dt,Math.min(acc*dt,dv));pl.ph+=pl.vx*dt*2.4*pl.dir}
+    if(pl.cx){const a=pl.cx*Math.min(1,dt*(own?4:14));pl.x+=a;pl.cx-=a}
+    if(pl.cy){const a=pl.cy*Math.min(1,dt*16);pl.y+=a;pl.cy-=a}
+    pl.x+=pl.vx*dt;if(pl.y>0||pl.vy>0){pl.vy-=G*dt;pl.y=Math.max(0,pl.y+pl.vy*dt)}
+    if(own)pl.x=Math.max(NETX+0.35,Math.min(L+0.9,pl.x));
     for(const k of ['swing','dive','down','split','landT','srv'])if(pl[k]>0)pl[k]=Math.max(0,pl[k]-dt);pl.face+=dt}
-  if(!sh.held&&sh.y>0&&(state==='play'||state==='point')){stepS(sh,dt*TS);if(sh.y<0)sh.y=0;const v=Math.hypot(sh.vx,sh.vy);if(v>0.5)sh.ang=Math.atan2(sh.vy,sh.vx);trail.push({x:sh.x,y:sh.y,f:sh.fast&&v>12});if(trail.length>14)trail.shift()}
+  if(!sh.held&&sh.y>0&&(state==='play'||state==='point')){stepS(sh,dt*TS);
+    if(sh.cx||sh.cy){const k=Math.min(1,dt*18),ax=sh.cx*k,ay=sh.cy*k;sh.x+=ax;sh.y+=ay;sh.cx-=ax;sh.cy-=ay}
+    if(sh.y<0)sh.y=0;const v=Math.hypot(sh.vx,sh.vy);if(v>0.5)sh.ang=Math.atan2(sh.vy,sh.vx);trail.push({x:sh.x,y:sh.y,f:sh.fast&&v>12});if(trail.length>14)trail.shift()}
   if(sh.held)placeHeld();
   for(const p of parts){p.t+=dt;p.vy-=6*dt;p.x+=p.vx*dt;p.y+=p.vy*dt}parts=parts.filter(p=>p.t<0.7);
   for(const p of pops)p.t+=dt;shake*=Math.pow(0.02,dt);
@@ -774,7 +792,7 @@ function draw(){
 let last=performance.now();
 function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
   if(isGuest())guestUpdate(dt);else if(state!=='menu'&&state!=='over'&&state!=='wait')update(dt);else updCam(dt);
-  if(net&&net.role==='host'&&now-net.lastSend>45){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
+  if(net&&net.role==='host'&&now-net.lastSend>(net.room&&net.room.p2p?30:45)){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
   draw();requestAnimationFrame(loop)}
 P=mkP('p');C=mkP('c');sh={x:3,y:1,vx:0,vy:0,ang:0,held:true};
 window.__game={get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
