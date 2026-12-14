@@ -85,7 +85,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 
 // ---------- game state ----------
 const DOWN=0.78,REACH=1.2,SHOULDER=1.45,SWING=0.3;
-function mkP(side){return {side,dir:side==='p'?1:-1,x:side==='p'?3.6:9.8,y:0,vx:0,vy:0,swing:0,swingType:'',hitDone:false,lean:0,backJump:false,face:0,ph:0,dive:0,down:0,diveDir:1,split:0,diveHit:false,landT:0,prep:0}}
+function mkP(side){return {side,dir:side==='p'?1:-1,x:side==='p'?3.6:9.8,y:0,vx:0,vy:0,swing:0,swingType:'',hitDone:false,lean:0,backJump:false,face:0,ph:0,dive:0,down:0,diveDir:1,split:0,diveHit:false,landT:0,prep:0,srv:0,srvType:'',srvPw:0.75}}
 let P,C,sh,state='menu',score={p:0,c:0},server='p',lastHitter=null,msg=null,msgT=0,pops=[],parts=[],shake=0,landMark=null,serveT=0,ai={},trail=[];
 const TARGET=11;
 function newGame(){score={p:0,c:0};server='p';setupServe()}
@@ -95,13 +95,16 @@ function setupServe(){
   state='serve';serveT=0;ai={tx:10,intent:'clear',react:0,hitH:1.6};
   placeHeld();
 }
-function placeHeld(){const s=server==='p'?P:C;sh.x=s.x+0.45*s.dir;sh.y=1.0;sh.ang=s.dir>0?Math.PI*0.5:Math.PI*0.5}
+const SRV=0.55,SRV_HIT=0.6,SRV_CX=0.74,SRV_CY=0.66;
+function placeHeld(){const s=server==='p'?P:C;sh.ang=-Math.PI/2;
+  const k=s.srv>0?1-s.srv/SRV:0,f=Math.max(0,Math.min(1,(k-0.22)/(SRV_HIT-0.22)));
+  sh.x=s.x+lerp(0.56,SRV_CX,f)*s.dir;sh.y=lerp(1.1,SRV_CY,f*f)}
 
 function doShot(pl,type,pw){
   const d=pl.dir,x=sh.x,y=Math.max(0.2,sh.y);let v,label=null;pw=pw==null?0.75:pw;
   const deep=d>0?L:0, net=NETX;
   const dropTo=tx=>{for(const a of [30,40,50,60]){const w=aimClear(x,y,d,tx,a);if(sim(x,y,w.vx,w.vy).netOk)return w}return aimClear(x,y,d,tx,65)};
-  if(type==='serve'){v=aimClear(x,y,d,deep-d*rnd(0.4,1.2),55);}
+  if(type==='serve'){if(human(pl)){const q=Math.max(0,Math.min(1,pw));v=aimClear(x,y,d,deep-d*(2.6-2.3*q),44+q*14)}else v=aimClear(x,y,d,deep-d*rnd(0.4,1.2),55);label=human(pl)?(pw>0.8?'GIAO CAO SÂU':'GIAO CẦU'):null}
   else if(type==='serveShort'){v=dropTo(net+d*rnd(2.0,2.6));label='GIAO NGẮN'}
   else if(type==='save'){v=aimClear(x,y,d,deep-d*rnd(1.2,3.2),68);label='CỨU CẦU!'}
   else if(type==='drop'){v=dropTo(net+d*rnd(1.8,2.6));label='BỎ NHỎ'}
@@ -159,7 +162,7 @@ const keys={};
 const joy={id:null,cx:0,cy:0,x:0,y:0,up:false,dn:false};const JR=82;
 let slashes=[];
 const ABTN=[{id:'smash',label:'SMASH',r:74,col:'#ff5a3c',pos:()=>({x:W-118,y:H-112})},
-            {id:'hit',label:'HẤT CẦU',r:62,col:'#22b07d',pos:()=>({x:W-282,y:H-140})},
+            {id:'hit',label:'HẤT CẦU',r:62,col:'#22b07d',pos:()=>({x:W-276,y:H-205})},
             {id:'drop',label:'BỎ NHỎ',r:52,col:'#c9a227',pos:()=>({x:W-420,y:H-60})}];
 const abDown={};
 const joyHome=()=>({x:150,y:H-92});
@@ -307,7 +310,7 @@ function onPeers(peers){
 }
 function sendInput(){if(!isGuest())return;net.room.presence({in:{mx:Math.round(localMove()*100)/100,s:{...outSeq},p:outPow,c:charge?1:0}}).catch(()=>{})}
 const r3=v=>Math.round(v*1000)/1000;
-const PK=['x','y','vx','vy','swing','swingType','dive','down','diveDir','prep','split','backJump','ph','landT','face'];
+const PK=['x','y','vx','vy','swing','swingType','dive','down','diveDir','prep','split','backJump','ph','landT','face','srv'];
 function snap(){
   const ps=pl=>PK.map(k=>typeof pl[k]==='number'?r3(pl[k]):k==='backJump'?(pl[k]?1:0):(pl[k]||''));
   return {P:ps(P),C:ps(C),sh:[r3(sh.x),r3(sh.y),r3(sh.vx),r3(sh.vy),r3(sh.ang),sh.held?1:0,sh.fast?1:0],sc:[score.p,score.c],st:state,sv:server,
@@ -332,7 +335,7 @@ function applySnap(g){
 function guestUpdate(dt){
   serveT+=dt;updCam(dt);
   for(const pl of [P,C]){pl.x+=pl.vx*dt;if(pl.y>0||pl.vy>0){pl.vy-=G*dt;pl.y=Math.max(0,pl.y+pl.vy*dt)}
-    for(const k of ['swing','dive','down','split','landT'])if(pl[k]>0)pl[k]=Math.max(0,pl[k]-dt);pl.face+=dt}
+    for(const k of ['swing','dive','down','split','landT','srv'])if(pl[k]>0)pl[k]=Math.max(0,pl[k]-dt);pl.face+=dt}
   if(!sh.held&&sh.y>0&&(state==='play'||state==='point')){stepS(sh,dt*TS);if(sh.y<0)sh.y=0;const v=Math.hypot(sh.vx,sh.vy);if(v>0.5)sh.ang=Math.atan2(sh.vy,sh.vx);trail.push({x:sh.x,y:sh.y,f:sh.fast&&v>12});if(trail.length>14)trail.shift()}
   if(sh.held)placeHeld();
   for(const p of parts){p.t+=dt;p.vy-=6*dt;p.x+=p.vx*dt;p.y+=p.vy*dt}parts=parts.filter(p=>p.t<0.7);
@@ -345,7 +348,7 @@ function jump(pl,back,mv){if(pl.y>0.01||pl.dive>0||pl.down>0||state==='point')re
   pl.vx=back?-pl.dir*4.0:(human(pl)?(mv||0)*4.2:pl.vx);sfx.jump()}
 function swing(pl,type,pw){
   if(pl.swing>0.08||pl.dive>0||pl.down>0)return;
-  if(state==='serve'){if(server===pl.side&&serveT>0.25){pl.swing=SWING;pl.swingType='clear';pl.hitDone=true;doShot(pl,type==='drop'?'serveShort':'serve');state='play'}return}
+  if(state==='serve'){if(server===pl.side&&serveT>0.25&&pl.srv<=0){pl.srv=SRV;pl.srvType=type==='drop'?'serveShort':'serve';pl.srvPw=pw==null?0.75:pw;pl.vx=0}return}
   pl.swing=SWING;pl.swingType=type;pl.power=pw;pl.hitDone=false;
 }
 function tryDiveHit(pl){
@@ -386,6 +389,11 @@ function updPlayer(pl,dt,moveDir){
   pl.prep+=(want-pl.prep)*Math.min(1,dt*9);
   const [a,b]=pl.side==='p'?[-0.9,NETX-0.35]:[NETX+0.35,L+0.9];pl.x=Math.max(a,Math.min(b,pl.x));
   if(pl.swing>0){pl.swing-=dt;tryHit(pl)}
+  if(pl.srv>0){pl.vx=0;const k0=1-pl.srv/SRV;pl.srv-=dt;const k=1-pl.srv/SRV;
+    if(k0<SRV_HIT&&k>=SRV_HIT&&state==='serve'&&sh.held){sh.held=false;sh.x=pl.x+SRV_CX*pl.dir;sh.y=SRV_CY;pl.hitDone=true;doShot(pl,pl.srvType,pl.srvPw);state='play'}
+    if(pl.srv<0)pl.srv=0}
+  // the server has to stay behind the short service line
+  if(state==='serve'&&server===pl.side){const lim=pl.side==='p'?NETX-2.3:NETX+2.3;pl.x=pl.side==='p'?Math.min(pl.x,lim):Math.max(pl.x,lim)}
   pl.face+=dt;
 }
 function aiMove(dt){
@@ -488,7 +496,8 @@ const POSE={
   smashHit:[78,72,62,-70,-95], smashEnd:[-45,-75,-100,-95,-110],
   clearHit:[95,92,100,-45,-70], clearEnd:[-15,-35,-55,-85,-100],
   lowBack:[-75,-105,-145,25,15], lowHit:[-15,5,25,35,20], lowEnd:[45,80,105,-30,-40],
-  dive:[90,90,90,-95,-120], serve:[-75,-40,-35,-40,15]
+  dive:[90,90,90,-95,-120], serve:[-110,-130,-150,-22,0],
+  serveBack:[-140,-170,-175,-22,0], serveHit:[-95,-40,15,-60,-40], serveEnd:[35,75,105,-85,-75]
 };
 function seg(x,y,a,len,d){const r=a*Math.PI/180;return [x+Math.cos(r)*d*len,y-Math.sin(r)*len]}
 // ---------- dive: launch -> flight -> belly slide -> shoulder roll -> get up ----------
@@ -563,7 +572,7 @@ function drawPlayer(pl){
   const air=pl.y>0.02&&pl.dive<=0, spd=Math.abs(pl.vx), moving=!air&&spd>0.25&&pl.dive<=0&&pl.down<=0;
   const ph=pl.ph*Math.PI, swinging=pl.swing>0&&pl.dive<=0&&pl.down<=0, t=swinging?1-pl.swing/SWING:0;
   const low=swinging&&sh.y<1.25&&!air, over=swinging&&!low, smash=over&&pl.swingType==='smash';
-  const pr=pl.prep;
+  const pr=pl.prep, srvK=pl.srv>0?1-pl.srv/SRV:0;
   // ---- whole-body rotation for dive and roll ----
   let rot=0,pivot=0;
   if(pl.dive>0){const k=Math.min(1,(0.42-pl.dive)/0.12);rot=pl.diveDir*k*1.45;pivot=-40}
@@ -576,6 +585,8 @@ function drawPlayer(pl){
   else if(air){const e=smash?ease(t/0.5):0; // scissor: back leg whips forward as the body turns
     f1=[lerp(14,-20,e)*d,lerp(-22,-30,e)];f2=[lerp(-18,16,e)*d,lerp(-30,-16,e)];hipY=-74}
   else if(low){f1=[44*d,0];f2=[-34*d,0];hipY=-52}
+  else if(srvK>0||state==='serve'&&server===pl.side&&!swinging){const k=srvK,w=k<0.3?-ease(k/0.3):k<SRV_HIT?lerp(-1,1,(k-0.3)/(SRV_HIT-0.3)):1;
+    f1=[24*d,0];f2=[-22*d,k>SRV_HIT?-Math.sin((k-SRV_HIT)/(1-SRV_HIT)*Math.PI)*8:0];hipX=w*7*d;hipY=-64}
   else if(over){const e=ease(t/0.6); // weight from back foot to front foot, back foot steps through
     f1=[22*d,0];f2=[lerp(-28,12,e)*d,-Math.sin(e*Math.PI)*14];hipX=lerp(-7,8,e)*d;hipY=-63-Math.sin(e*Math.PI)*3}
   else if(moving){const st=Math.min(26,spd*6.5);
@@ -591,6 +602,7 @@ function drawPlayer(pl){
   let lean=0,tw=22;
   if(over){const e=ease(t/0.4);lean=(smash?lerp(-0.25,0.32,e):lerp(-0.16,0.12,e))*d;tw=t<0.3?lerp(13,25,t/0.3):lerp(25,22,(t-0.3)/0.7)}
   else if(low)lean=0.18*d;
+  else if(srvK>0){lean=(srvK<0.3?-0.1*ease(srvK/0.3):srvK<SRV_HIT?lerp(-0.1,0.14,(srvK-0.3)/(SRV_HIT-0.3)):0.14)*d}
   else if(air&&pl.backJump)lean=-0.25*d;
   else{lean=-0.16*pr*d+(moving?0.06*Math.sign(pl.vx):0);tw=22-9*pr} // side-on when preparing
   ctx.translate(hipX,hipY);ctx.rotate(lean);
@@ -605,6 +617,7 @@ function drawPlayer(pl){
   else if(low)P5=t<0.3?lp(POSE.lowBack,POSE.lowHit,ease(t/0.3)):lp(POSE.lowHit,POSE.lowEnd,ease((t-0.3)/0.7));
   else if(over){const H=smash?POSE.smashHit:POSE.clearHit,E=smash?POSE.smashEnd:POSE.clearEnd;
     P5=t<0.3?lp(POSE.prep,H,ease(t/0.3)):lp(H,E,ease((t-0.3)/0.7))}
+  else if(srvK>0){const k=srvK;P5=k<0.3?lp(POSE.serve,POSE.serveBack,ease(k/0.3)):k<SRV_HIT?lp(POSE.serveBack,POSE.serveHit,(k-0.3)/(SRV_HIT-0.3)):lp(POSE.serveHit,POSE.serveEnd,ease((k-SRV_HIT)/(1-SRV_HIT)))}
   else if(state==='serve'&&server===pl.side)P5=POSE.serve;
   else{P5=lp(POSE.ready,POSE.prep,pr);if(moving&&pr<0.5){P5=P5.slice();P5[3]+=Math.sin(ph)*25;P5[0]+=Math.sin(ph)*6}}
   const shX=0,shY=-38;
