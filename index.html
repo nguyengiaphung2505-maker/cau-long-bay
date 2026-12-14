@@ -404,9 +404,9 @@ function endRally(winner,text){
 }
 function updCam(dt){
   // keep both players and the shuttle in view, zoom in as close as possible
-  const xs=[P.x,C.x,sh.x];const lo=Math.min(...xs)-1.3,hi=Math.max(...xs)+1.3;
-  const top=Math.max(3.6,Math.min(7.2,sh.y+0.6)); // very high lobs leave the screen, an arrow shows them
-  const tM=Math.max(58,Math.min(92,(W-20)/(hi-lo),(GY-90)/top));
+  const xs=[P.x,C.x,sh.x];const lo=Math.min(...xs)-1.6,hi=Math.max(...xs)+1.6;
+  const top=Math.max(4.3,Math.min(8.6,sh.y+0.6)); // very high lobs leave the screen, an arrow shows them
+  const tM=Math.max(48,Math.min(76,(W-20)/(hi-lo),(GY-90)/top));
   const k=1-Math.pow(0.04,dt);M+=(tM-M)*k;camX+=((lo+hi)/2-camX)*k;
 }
 function update(dt){
