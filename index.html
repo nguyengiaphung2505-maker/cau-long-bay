@@ -367,7 +367,9 @@ function guestUpdate(dt){
   for(const p of pops)p.t+=dt;shake*=Math.pow(0.02,dt);
 }
 
+const DIVE_NET=2.15; // body stops this far from the net when diving at it, so the racket never reaches the net
 function dive(pl,dir){if(pl.y>0.01||pl.dive>0||pl.down>0||state==='point'||state==='serve')return;
+  if(dir===pl.dir&&Math.abs(NETX-pl.x)<DIVE_NET+0.4)return; // too close to the net to dive at it
   pl.dive=0.42;pl.diveDir=dir;pl.vx=dir*6.6;pl.vy=1.4;pl.diveHit=!human(pl)&&Math.random()<0.45;pl.swing=0;sfx.jump();}
 function jump(pl,back,mv){if(pl.y>0.01||pl.dive>0||pl.down>0||state==='point'||state==='serve')return;pl.vy=back?3.3:3.6;pl.backJump=back;
   pl.vx=back?-pl.dir*4.0:(human(pl)?(mv||0)*4.2:pl.vx);sfx.jump()}
@@ -412,7 +414,10 @@ function updPlayer(pl,dt,moveDir){
   const chg=pl===mePl()?!!charge:(mode==='online'&&pl===C&&remote.charge);
   const want=pl.dive>0||pl.down>0?0:(chg||pl.y>0.05||pl.vx*pl.dir<-0.8||incoming&&mySide&&sh.y>2.0&&sh.vy<3)?1:0;
   pl.prep+=(want-pl.prep)*Math.min(1,dt*9);
-  const [a,b]=pl.side==='p'?[-0.9,NETX-0.35]:[NETX+0.35,L+0.9];pl.x=Math.max(a,Math.min(b,pl.x));
+  let [a,b]=pl.side==='p'?[-0.9,NETX-0.35]:[NETX+0.35,L+0.9];
+  if((pl.dive>0||pl.down>0)&&pl.diveDir===pl.dir){if(pl.side==='p')b=NETX-DIVE_NET;else a=NETX+DIVE_NET;
+    if(pl.x<a||pl.x>b)pl.vx=0}
+  pl.x=Math.max(a,Math.min(b,pl.x));
   if(pl.swing>0){pl.swing-=dt;tryHit(pl)}
   if(pl.srv>0){pl.vx=0;const k0=1-pl.srv/SRV;pl.srv-=dt;const k=1-pl.srv/SRV;
     if(k0<SRV_HIT&&k>=SRV_HIT&&state==='serve'&&sh.held){sh.held=false;sh.x=pl.x+SRV_CX*pl.dir;sh.y=SRV_CY;pl.hitDone=true;doShot(pl,pl.srvType,pl.srvPw);state='play'}
