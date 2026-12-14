@@ -32,7 +32,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <canvas id="c" aria-label="Màn chơi cầu lông 2D"></canvas>
-<div id="menu"><div id="mbox">
+<div id="menu" class="hide"><div id="mbox">
 <h1>CẦU LÔNG BAY</h1>
 <p>Cần tròn bên trái: kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
 <p>Giữ nút HẤT CẦU rồi thả: giữ lâu thì hất cao sâu, bấm nhanh thì đẩy thấp. BỎ NHỎ thả cầu gần lưới. Nút SMASH khi cầu ở cao, đang nhảy thì thành JUMP SMASH. Ai đạt 11 điểm trước thì thắng.</p>
@@ -86,7 +86,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 // ---------- game state ----------
 const DOWN=0.78,REACH=1.2,SHOULDER=1.45,SWING=0.3;
 function mkP(side){return {side,dir:side==='p'?1:-1,x:side==='p'?3.6:9.8,y:0,vx:0,vy:0,swing:0,swingType:'',hitDone:false,lean:0,backJump:false,face:0,ph:0,dive:0,down:0,diveDir:1,split:0,diveHit:false,landT:0,prep:0,srv:0,srvType:'',srvPw:0.75}}
-let P,C,sh,state='menu',score={p:0,c:0},server='p',lastHitter=null,msg=null,msgT=0,pops=[],parts=[],shake=0,landMark=null,serveT=0,ai={},trail=[];
+let P,C,sh,state='intro',score={p:0,c:0},server='p',lastHitter=null,msg=null,msgT=0,pops=[],parts=[],shake=0,landMark=null,serveT=0,ai={},trail=[];
 const TARGET=11;
 function newGame(){score={p:0,c:0};server='p';setupServe()}
 function setupServe(){
@@ -209,7 +209,7 @@ function joyUpdate(p){
   if(isGuest())sendInput();
 }
 const MENU_BTN={x:46,y:42,r:30},FS_BTN={x:118,y:42,r:30};
-cv.addEventListener('pointerdown',e=>{e.preventDefault();const p=toLogical(e);
+cv.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='intro'){endIntro();return}const p=toLogical(e);
   if(state!=='menu'&&Math.hypot(p.x-MENU_BTN.x,p.y-MENU_BTN.y)<MENU_BTN.r+12){toMenu();return}
   if(state!=='menu'&&Math.hypot(p.x-FS_BTN.x,p.y-FS_BTN.y)<FS_BTN.r+10){goFull(true);return}
   if(state==='menu'||state==='wait')return;
@@ -222,7 +222,7 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();const p=toLogical(e);
 const up=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=0;joy.y=0;joy.up=false;joy.dn=false;if(isGuest())sendInput()}chargeEnd('p'+e.pointerId);delete abDown[e.pointerId]};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyUpdate(toLogical(e))});
-addEventListener('keydown',e=>{if(e.repeat||e.target&&e.target.tagName==='INPUT')return;keys[e.code]=true;
+addEventListener('keydown',e=>{if(e.repeat||e.target&&e.target.tagName==='INPUT')return;if(state==='intro'){endIntro();return}keys[e.code]=true;
   const me=mePl(),back=me.dir>0?(keys.ArrowLeft||keys.KeyA):(keys.ArrowRight||keys.KeyD);
   const m={ArrowUp:back?'jumpBack':'jump',KeyW:back?'jumpBack':'jump',ArrowDown:'dive',KeyS:'dive',Space:'hit',KeyJ:'hit',KeyK:'smash',KeyL:'drop',Enter:'hit'}[e.code];if(m==='hit'){e.preventDefault();chargeStart('k'+e.code);return}
   if(m){e.preventDefault();press(m)}if(isGuest())sendInput()});
@@ -768,6 +768,7 @@ function draw(){
   drawNet();drawPlayer(C);drawPlayer(P);if(state!=='menu')drawShuttle();
   for(const p of parts){ctx.globalAlpha=1-p.t/0.7;ctx.fillStyle=p.col;ctx.fillRect(sx(p.x)-2,sy(p.y)-2,4,4)}ctx.globalAlpha=1;
   for(const p of pops){const a=Math.min(1,(1.1-p.t)*3);ctx.globalAlpha=a;txt(p.text,sx(p.x),sy(p.y)-p.t*40,p.text.length>8?44:38,p.col)}ctx.globalAlpha=1;
+  if(state==='intro'){drawIntro();return}
   // scoreboard
   ctx.fillStyle='rgba(15,10,35,0.75)';rr(W/2-150,14,300,64,18);ctx.fill();
   const nm=mode==='cpu'?['BẠN','MÁY']:isGuest()?['BẠN BÈ','BẠN']:['BẠN','BẠN BÈ'];
@@ -789,13 +790,72 @@ function draw(){
     if(mode==='online'&&net){txt(isGuest()?'Bạn là bên ĐỎ':'Bạn là bên XANH',W/2,108,24,isGuest()?'#ff8a96':'#7fb2ff')}}
   if(innerHeight>innerWidth*1.1){ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(0,H/2-50,W,100);txt('↻ Xoay ngang điện thoại để chơi dễ hơn',W/2,H/2+14,40,'#ffe14d')}
 }
+
+// ---------- intro: lights up, a jump smash rally, the logo slams in ----------
+let introT=0,introCyc=-1,introHit=false;
+const INTRO_LOOP=4.4;
+function introReset(){P=mkP('p');C=mkP('c');P.x=1.4;C.x=9.5;sh={x:11,y:6.5,vx:0,vy:0,ang:Math.PI,held:false,fast:false};trail=[];pops=[];introHit=false;lastHitter='c'}
+function updIntro(dt){
+  introT+=dt;M=74;camX=6.7;
+  const cyc=Math.floor(introT/INTRO_LOOP),tc=introT-cyc*INTRO_LOOP;
+  if(cyc!==introCyc){introCyc=cyc;introReset()}
+  // blue: run in, take off forward, jump smash
+  updPlayer(P,dt,tc<0.85?0.45:0);
+  if(tc>=0.85&&P.y<=0&&!P.jumped){P.jumped=1;jump(P,false,0.55)}
+  if(tc>=1.12&&!P.swung){P.swung=1;P.swing=SWING;P.swingType='smash';P.hitDone=true}
+  // red: ready, then a desperate dive
+  updPlayer(C,dt,0);
+  if(tc>=1.3&&!C.dived){C.dived=1;C.dive=0.42;C.diveDir=1;C.vx=6.6;C.vy=1.4}
+  // shuttle: high clear coming in, contact, rocket to the floor
+  const hx=P.x+0.55,hy=P.y+2.45;
+  if(tc<1.2){const u=Math.min(1,tc/1.2),x0=11,y0=6.5,cx=7,cy=8.5,x1=P.x+0.7,y1=P.y+2.5;
+    const nx=(1-u)*(1-u)*x0+2*u*(1-u)*cx+u*u*x1,ny=(1-u)*(1-u)*y0+2*u*(1-u)*cy+u*u*y1;
+    sh.ang=Math.atan2(ny-sh.y,nx-sh.x)||sh.ang;sh.x=nx;sh.y=ny;sh.fast=false}
+  else if(tc<1.5){if(!introHit){introHit=true;sh.x0=sh.x;sh.y0=sh.y;shake=16;sfx.smash();
+      pops.push({text:'JUMP SMASH!!',x:sh.x,y:sh.y+0.6,t:0,col:'#ff7a4d'},{text:'182 km/h',x:sh.x+0.3,y:sh.y-0.1,t:0,col:'#ffe14d'})}
+    const u=(tc-1.2)/0.3;sh.fast=true;sh.x=lerp(sh.x0,10.6,u);sh.y=lerp(sh.y0,0.02,u);sh.ang=Math.atan2(0.02-sh.y0,10.6-sh.x0);
+    trail.push({x:sh.x,y:sh.y,f:true});if(trail.length>14)trail.shift()}
+  else{if(sh.y>0.02){sh.y=0.02}if(!sh.landed){sh.landed=1;for(let i=0;i<14;i++)parts.push({x:sh.x,y:0.05,vx:rnd(-2,2),vy:rnd(1,3),t:0,col:'#fff'})}if(trail.length)trail.shift()}
+  for(const p of parts){p.t+=dt;p.vy-=6*dt;p.x+=p.vx*dt;p.y+=p.vy*dt}parts=parts.filter(p=>p.t<0.7);
+  for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<1.1);shake*=Math.pow(0.02,dt);
+}
+function drawIntro(){
+  const t=introT;
+  // lights come on
+  if(t<0.9){ctx.fillStyle=`rgba(5,3,15,${1-t/0.9})`;ctx.fillRect(0,0,W,H)}
+  // white flash at the smash
+  const tc=t%INTRO_LOOP;if(tc>1.12&&tc<1.32){ctx.fillStyle=`rgba(255,255,255,${(1.32-tc)*2})`;ctx.fillRect(0,0,W,H)}
+  // logo
+  const lt=Math.max(0,t-1.45);if(lt<=0)return;
+  const k=Math.min(1,lt/0.35),sc=k<1?3-2*ease(k):1+Math.sin(Math.min(1,(lt-0.35)/0.3)*Math.PI)*0.06*(lt<0.65?1:0);
+  ctx.save();const g=ctx.createLinearGradient(0,0,0,H*0.6);g.addColorStop(0,'rgba(10,6,30,0.8)');g.addColorStop(1,'rgba(10,6,30,0)');
+  ctx.globalAlpha=k;ctx.fillStyle=g;ctx.fillRect(0,0,W,H*0.6);
+  ctx.translate(W/2,190);ctx.scale(sc,sc);ctx.transform(1,0,-0.12,1,0,0);
+  ctx.textAlign='center';ctx.textBaseline='alphabetic';
+  ctx.lineJoin='round';
+  ctx.font='800 112px "Baloo 2",sans-serif';const w1=ctx.measureText('CẦU LÔNG').width;
+  ctx.font='800 132px "Baloo 2",sans-serif';const w2=ctx.measureText('BAY').width,gap=30,x0=-(w1+gap+w2)/2;
+  ctx.textAlign='left';ctx.font='800 112px "Baloo 2",sans-serif';
+  ctx.lineWidth=22;ctx.strokeStyle='#120a30';ctx.strokeText('CẦU LÔNG',x0,0);
+  const wg=ctx.createLinearGradient(0,-90,0,0);wg.addColorStop(0,'#ffffff');wg.addColorStop(1,'#bcd3ff');ctx.fillStyle=wg;ctx.fillText('CẦU LÔNG',x0,0);
+  const bx=x0+w1+gap;ctx.font='800 132px "Baloo 2",sans-serif';ctx.lineWidth=24;ctx.strokeText('BAY',bx,8);
+  const yg=ctx.createLinearGradient(0,-100,0,8);yg.addColorStop(0,'#fff06a');yg.addColorStop(0.55,'#ffb21f');yg.addColorStop(1,'#ff5a3c');
+  ctx.shadowColor='#ff8a2a';ctx.shadowBlur=30;ctx.fillStyle=yg;ctx.fillText('BAY',bx,8);ctx.shadowBlur=0;
+  // speed streaks behind BAY
+  const ex=bx+w2+14;ctx.strokeStyle='rgba(255,210,80,0.8)';ctx.lineCap='round';for(let i=0;i<3;i++){ctx.lineWidth=7-i*2;ctx.beginPath();ctx.moveTo(ex+i*8,-78+i*28);ctx.lineTo(ex+60+i*20,-78+i*28);ctx.stroke()}
+  ctx.textAlign='center';
+  ctx.restore();
+  if(lt>0.4){ctx.globalAlpha=Math.min(1,(lt-0.4)/0.4);txt('JUMP SMASH  •  ĐẤU MÁY  •  ONLINE VỚI BẠN BÈ',W/2,250,26,'#9fe6ff');
+    if(lt>0.9){ctx.globalAlpha=0.55+0.45*Math.sin(t*5);txt('CHẠM ĐỂ BẮT ĐẦU',W/2,H-50,40,'#ffe14d')}ctx.globalAlpha=1}
+}
+function endIntro(){state='menu';showMenu(true);sfx.hit();P=mkP('p');C=mkP('c');sh={x:3,y:1,vx:0,vy:0,ang:0,held:true};pops=[];trail=[];parts=[];shake=0;lastHitter=null}
 let last=performance.now();
 function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
-  if(isGuest())guestUpdate(dt);else if(state!=='menu'&&state!=='over'&&state!=='wait')update(dt);else updCam(dt);
+  if(state==='intro')updIntro(dt);else if(isGuest())guestUpdate(dt);else if(state!=='menu'&&state!=='over'&&state!=='wait')update(dt);else updCam(dt);
   if(net&&net.role==='host'&&now-net.lastSend>(net.room&&net.room.p2p?30:45)){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
   draw();requestAnimationFrame(loop)}
-P=mkP('p');C=mkP('c');sh={x:3,y:1,vx:0,vy:0,ang:0,held:true};
-window.__game={get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
+introReset();
+window.__game={endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
 requestAnimationFrame(loop);
 }
 </script>
