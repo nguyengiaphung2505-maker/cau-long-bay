@@ -84,7 +84,7 @@ function aimFlat(x,y,dir,tx,spd){
 const rnd=(a,b)=>a+Math.random()*(b-a);
 
 // ---------- game state ----------
-const REACH=1.2,SHOULDER=1.45,SWING=0.3;
+const DOWN=0.78,REACH=1.2,SHOULDER=1.45,SWING=0.3;
 function mkP(side){return {side,dir:side==='p'?1:-1,x:side==='p'?3.6:9.8,y:0,vx:0,vy:0,swing:0,swingType:'',hitDone:false,lean:0,backJump:false,face:0,ph:0,dive:0,down:0,diveDir:1,split:0,diveHit:false,landT:0,prep:0}}
 let P,C,sh,state='menu',score={p:0,c:0},server='p',lastHitter=null,msg=null,msgT=0,pops=[],parts=[],shake=0,landMark=null,serveT=0,ai={},trail=[];
 const TARGET=11;
@@ -356,8 +356,9 @@ function tryHit(pl){
 // ---------- update ----------
 function updPlayer(pl,dt,moveDir){
   const onG=pl.y<=0&&pl.vy<=0;
-  if(pl.dive>0){pl.dive-=dt;if(pl.y<=0)pl.vx*=Math.pow(0.25,dt);tryDiveHit(pl);if(pl.dive<=0)pl.down=0.6}
-  else if(pl.down>0){pl.down-=dt;pl.vx*=Math.pow(0.02,dt)}
+  if(pl.dive>0){pl.dive-=dt;if(pl.y<=0)pl.vx*=Math.pow(0.25,dt);tryDiveHit(pl);if(pl.dive<=0)pl.down=DOWN}
+  else if(pl.down>0){pl.down-=dt;const t=1-pl.down/DOWN; // slide on the belly, roll over the shoulder, get up
+    pl.vx=t<0.3?pl.vx*Math.pow(0.04,dt):t<0.78?pl.diveDir*1.6:pl.vx*Math.pow(0.0005,dt)}
   else if(onG){
     // accelerate / brake smoothly instead of snapping to full speed
     const tgt=moveDir*(human(pl)?4.3:4.0),dv=tgt-pl.vx,acc=Math.abs(tgt)>Math.abs(pl.vx)&&Math.sign(tgt)===Math.sign(pl.vx||tgt)?26:38;
@@ -480,11 +481,75 @@ const POSE={
   dive:[90,90,90,-95,-120], serve:[-75,-40,-35,-40,15]
 };
 function seg(x,y,a,len,d){const r=a*Math.PI/180;return [x+Math.cos(r)*d*len,y-Math.sin(r)*len]}
+// ---------- dive: launch -> flight -> belly slide -> shoulder roll -> get up ----------
+// rig: hip (x,y px from feet origin, y up negative), torso angle th (deg, 0 = flat toward the dive, 90 = upright),
+// legs [[thigh,shin],[thigh,shin]], racket arm [upper,fore,racket], other arm [upper,fore], head tilt
+const lerpA=(A,B,t)=>Array.isArray(A)?A.map((v,i)=>lerpA(v,B[i],t)):typeof A==='object'?Object.fromEntries(Object.keys(A).map(k=>[k,lerpA(A[k],B[k],t)])):lerp(A,B,t);
+const RIG={
+  stand:{h:[0,-64],th:88,lg:[[-80,-100],[-100,-85]],ra:[-55,30,80],oa:[-75,-20],hd:0},
+  crouch:{h:[6,-50],th:55,lg:[[-55,-120],[-125,-150]],ra:[20,25,30],oa:[-150,-170],hd:15},
+  fly:{h:[0,-38],th:8,lg:[[188,172],[200,214]],ra:[4,-2,-4],oa:[190,195],hd:22},
+  slide:{h:[0,-17],th:2,lg:[[180,184],[186,192]],ra:[0,-2,-6],oa:[-25,15],hd:30},
+  tuck:{h:[0,-30],th:60,lg:[[40,-120],[30,-130]],ra:[-20,70,110],oa:[-30,40],hd:-10},
+  kneel:{h:[-4,-40],th:80,lg:[[-5,-90],[-105,182]],ra:[-40,40,85],oa:[-60,-20],hd:5}
+};
+function rigPts(r,dd){
+  const pt=(o,a,l)=>[o[0]+Math.cos(a*Math.PI/180)*l*dd,o[1]-Math.sin(a*Math.PI/180)*l];
+  const H=r.h,S=pt(H,r.th,44),Hd=pt(S,r.th+r.hd,22);
+  const legs=r.lg.map(([t,sn])=>{const k=pt(H,t,40);return [k,pt(k,sn,40)]});
+  const e=pt(S,r.ra[0],26),hn=pt(e,r.ra[1],24),rk=pt(hn,r.ra[2],50);
+  const e2=pt(S,r.oa[0],25),h2=pt(e2,r.oa[1],23);
+  return {H,S,Hd,legs,e,hn,rk,rkA:r.ra[2],e2,h2};
+}
+function drawRig(p,pl,col,u,dd){
+  const L=(a,b,w,c)=>{ctx.lineWidth=w;ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(a[0],a[1]);for(const q of b)ctx.lineTo(q[0],q[1]);ctx.stroke()};
+  ctx.lineCap='round';ctx.lineJoin='round';
+  const shoe=(k,f)=>{ctx.save();ctx.translate(f[0],f[1]);ctx.rotate(Math.atan2(f[1]-k[1],f[0]-k[0])-Math.PI/2);ctx.fillStyle='#fff';ctx.fillRect(-8,-3,17,7);ctx.restore()};
+  // far leg + far arm first
+  L(p.H,p.legs[1],11*u,col[1]);shoe(p.legs[1][0],p.legs[1][1]);
+  L(p.S,[p.e2,p.h2],8*u,col[2]);
+  // torso
+  L(p.H,[p.S],22*u,col[0]);
+  // head with hair and eye
+  ctx.fillStyle=col[2];ctx.beginPath();ctx.arc(p.Hd[0],p.Hd[1],14*u,0,7);ctx.fill();
+  const ha=Math.atan2(p.Hd[1]-p.S[1],p.Hd[0]-p.S[0]);
+  ctx.fillStyle=col[1];ctx.beginPath();ctx.arc(p.Hd[0],p.Hd[1],15*u,ha-Math.PI*0.75*dd-0.2,ha+Math.PI*0.15*dd+0.2,dd<0);ctx.fill();
+  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(p.Hd[0]+Math.cos(ha+0.9*dd)*8,p.Hd[1]+Math.sin(ha+0.9*dd)*8,2.2,0,7);ctx.fill();
+  // near leg
+  L(p.H,p.legs[0],11*u,col[1]);shoe(p.legs[0][0],p.legs[0][1]);
+  // racket arm + racket
+  L(p.S,[p.e,p.hn],8*u,col[2]);
+  const ra=p.rkA*Math.PI/180,ex=Math.cos(ra)*dd,ey=-Math.sin(ra);
+  L(p.hn,[[p.hn[0]+ex*34,p.hn[1]+ey*34]],3,'#333');
+  ctx.save();ctx.translate(p.hn[0]+ex*50,p.hn[1]+ey*50);ctx.rotate(Math.atan2(ey,ex));
+  ctx.strokeStyle=pl.side==='p'?'#ffe14d':'#9cff6b';ctx.lineWidth=3.5;ctx.fillStyle='rgba(255,255,255,0.25)';
+  ctx.beginPath();ctx.ellipse(0,0,16,11,0,0,7);ctx.fill();ctx.stroke();ctx.restore();
+}
+function drawDive(pl,col,u){
+  const dd=pl.diveDir*1; // draw in the dive direction
+  let r,rot=0,cx=0,cy=0;
+  if(pl.dive>0){const e=0.42-pl.dive;
+    r=e<0.09?lerpA(RIG.stand,RIG.crouch,ease(e/0.09)):e<0.2?lerpA(RIG.crouch,RIG.fly,ease((e-0.09)/0.11)):RIG.fly;
+    if(e>=0.2&&pl.y<0.04)r=lerpA(RIG.fly,RIG.slide,Math.min(1,(e-0.2)/0.12));}
+  else{const t=1-pl.down/DOWN;
+    if(t<0.3)r=RIG.slide;
+    else if(t<0.78){const k=(t-0.3)/0.48;   // shoulder roll: tuck into a ball and turn over once
+      r=k<0.15?lerpA(RIG.slide,RIG.tuck,k/0.15):k>0.85?lerpA(RIG.tuck,RIG.kneel,(k-0.85)/0.15):RIG.tuck;
+      rot=dd*ease(k)*Math.PI*2;cx=4*dd;cy=-46-Math.sin(k*Math.PI)*8}
+    else r=lerpA(RIG.kneel,RIG.stand,ease((t-0.78)/0.22));}
+  const p=rigPts(r,dd);
+  if(rot){ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);ctx.translate(-cx,-cy);drawRig(p,pl,col,u,dd);ctx.restore()}
+  else drawRig(p,pl,col,u,dd);
+  // speed lines in flight, dust in slide
+  if(pl.dive>0&&pl.y>0.02){ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=3;for(let i=0;i<3;i++){const y=-30-i*14,x0=-40*dd-i*10*dd;ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0-40*dd,y);ctx.stroke()}}
+  if(Math.abs(pl.vx)>1&&pl.y<0.05&&Math.random()<0.6)parts.push({x:pl.x+rnd(-0.3,0.3),y:0.03,vx:rnd(-0.8,0.8)-pl.vx*0.15,vy:rnd(0.4,1.4),t:0.15,col:'#e8c9a0'});
+}
 function drawPlayer(pl){
   const d=pl.dir,fx=sx(pl.x),fy=sy(pl.y),u=80/72;
   const col=pl.side==='p'?['#2f7bff','#1a3f99','#ffd9b0']:['#ff4d5e','#99202d','#e8b48a'];
   ctx.fillStyle='rgba(0,0,0,0.3)';ctx.beginPath();ctx.ellipse(fx,GY+4,(pl.dive>0||pl.down>0?44:26-pl.y*8)*M/80,6,0,0,7);ctx.fill();
   ctx.save();ctx.translate(fx,fy);ctx.scale(M/80,M/80);
+  if(pl.dive>0||pl.down>0){drawDive(pl,col,u);ctx.restore();return}
   const air=pl.y>0.02&&pl.dive<=0, spd=Math.abs(pl.vx), moving=!air&&spd>0.25&&pl.dive<=0&&pl.down<=0;
   const ph=pl.ph*Math.PI, swinging=pl.swing>0&&pl.dive<=0&&pl.down<=0, t=swinging?1-pl.swing/SWING:0;
   const low=swinging&&sh.y<1.25&&!air, over=swinging&&!low, smash=over&&pl.swingType==='smash';
