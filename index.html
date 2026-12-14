@@ -26,6 +26,13 @@ canvas{display:block;width:100%;height:100%}
 #menu p{font-size:15px;line-height:1.35;color:#d9d2ff;margin:4px 0}
 #menu button{font:800 19px "Baloo 2",system-ui,sans-serif;border:0;border-radius:14px;padding:10px 16px;margin:5px;min-height:48px;color:#fff;cursor:pointer}
 #menu input{font:800 24px "Baloo 2",system-ui,sans-serif;width:120px;text-align:center;border-radius:12px;border:3px solid #fff;padding:6px;background:#211845;color:#fff;letter-spacing:4px}
+.view{display:flex;flex-direction:column;align-items:center}
+.view.hide{display:none}
+#menu button.big{width:min(340px,80vw);font-size:22px;min-height:56px;margin:6px 0}
+#menu button.small{background:rgba(255,255,255,0.12);font-size:16px;min-height:40px;padding:6px 16px;margin-top:8px}
+#menu button.corner{position:fixed;top:12px;right:12px;width:48px;height:48px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,0.12);font-size:22px}
+#menu p.lead{margin-bottom:6px}#menu p.or{margin-top:10px;font-size:14px;opacity:0.8}
+#menu b{color:#fff}
 .row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;margin:6px 0}
 #rot{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#1b1530;color:#fff;font:800 22px "Baloo 2",system-ui,sans-serif;text-align:center;padding:24px}
 #rot.on{display:flex}
@@ -39,15 +46,27 @@ canvas{display:block;width:100%;height:100%}
 <body>
 <div id="rot"><div class="ph"></div><div>Xoay ngang điện thoại để chơi</div><small>Nếu màn hình không xoay, hãy tắt khóa xoay màn hình của điện thoại.</small></div>
 <canvas id="c" aria-label="Màn chơi cầu lông 2D"></canvas>
-<div id="menu" class="hide"><div id="mbox">
+<div id="menu" class="hide"><button id="bFs" class="corner" aria-label="Toàn màn hình">⛶</button><div id="mbox">
 <h1>CẦU LÔNG BAY</h1>
-<p>Cần tròn bên trái: kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
-<p>Giữ nút HẤT CẦU rồi thả: giữ lâu thì hất cao sâu, bấm nhanh thì đẩy thấp. BỎ NHỎ thả cầu gần lưới. Nút SMASH khi cầu ở cao, đang nhảy thì thành JUMP SMASH. Ai đạt 11 điểm trước thì thắng.</p>
-<div class="row"><button id="bFs" style="background:#7a5cff">⛶ Toàn màn hình</button></div>
-<div class="row"><button id="bCpu" style="background:#5c8dff">Đấu với máy</button><button id="bHost" style="background:#22b07d">Tạo phòng online</button></div>
+<div id="vMain" class="view">
+<button id="bCpu" class="big" style="background:#5c8dff">▶ Đấu với máy</button>
+<button id="bOnline" class="big" style="background:#22b07d">👥 Chơi với bạn (online)</button>
+<button id="bHelp" class="small">❓ Cách chơi</button>
+</div>
+<div id="vOnline" class="view hide">
+<p class="lead">Một người tạo phòng rồi gửi mã 4 số cho người kia.</p>
+<button id="bHost" class="big" style="background:#22b07d">Tạo phòng mới</button>
+<p class="or">hoặc nhập mã phòng của bạn</p>
 <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="Mã" aria-label="Mã phòng"><button id="bJoin" style="background:#ff5a3c">Vào phòng</button></div>
+<button class="small back">← Quay lại</button>
+</div>
+<div id="vHelp" class="view hide">
+<p><b>Cần tròn bên trái:</b> kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
+<p><b>HẤT CẦU:</b> giữ rồi thả, giữ lâu thì hất cao sâu, bấm nhanh thì đẩy thấp. <b>BỎ NHỎ:</b> thả cầu gần lưới. <b>SMASH:</b> khi cầu ở cao, đang nhảy thì thành JUMP SMASH.</p>
+<p>Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.</p>
+<button class="small back">← Quay lại</button>
+</div>
 <p id="st"></p>
-<p>Chơi online: một người tạo phòng và gửi mã 4 số cho bạn. Bạn mở cùng game này, nhập mã rồi bấm Vào phòng.</p>
 </div></div>
 <script>
 {
@@ -241,7 +260,7 @@ const $=id=>document.getElementById(id),menuEl=$('menu'),stEl=$('st');
 function showMenu(v){menuEl.classList.toggle('hide',!v)}
 function status(t){stEl.textContent=t}
 async function leaveNet(){const n=net;net=null;mode='cpu';if(n){try{n.unsub&&n.unsub()}catch(e){}try{await n.room.leave()}catch(e){}}}
-function toMenu(){leaveNet();state='menu';showMenu(true);status('')}
+function toMenu(){leaveNet();state='menu';showMenu(true);status('');menuView('vMain')}
 // full screen: real Fullscreen API where the browser allows it (Android/desktop), plus landscape lock;
 // on iPhone use Share > Add to Home Screen (manifest + apple meta tags open it without browser bars)
 const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
@@ -254,6 +273,9 @@ function goFull(toggle){
 }
 function lockLand(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}
 $('bFs').onclick=()=>goFull(true);
+function menuView(v){for(const id of ['vMain','vOnline','vHelp'])$(id).classList.toggle('hide',id!==v)}
+$('bOnline').onclick=()=>{menuView('vOnline');status('')};$('bHelp').onclick=()=>{menuView('vHelp');status('')};
+document.querySelectorAll('#menu .back').forEach(b=>b.onclick=()=>{menuView('vMain');status('')});
 for(const id of ['bCpu','bHost','bJoin'])$(id).addEventListener('click',()=>{if(matchMedia('(pointer:coarse)').matches&&!isFull())goFull(false)});
 $('bCpu').onclick=()=>{leaveNet();mode='cpu';showMenu(false);newGame()};
 // Fallback when the page runs outside Claude (own website or a local file): direct peer-to-peer link with PeerJS.
