@@ -35,6 +35,9 @@ canvas{display:block;width:100%;height:100%}
 #menu button.corner{position:fixed;top:12px;right:12px;width:48px;height:48px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,0.12);font-size:22px}
 #menu p.lead{margin-bottom:6px}#menu p.or{margin-top:10px;font-size:14px;opacity:0.8}
 #menu b{color:#fff}
+#vKeys .seg{display:flex;gap:6px;margin:2px 0 6px}#vKeys .seg button{min-height:38px;font-size:16px;padding:4px 14px;margin:0;background:rgba(255,255,255,0.12)}#vKeys .seg button.on{background:#5c8dff}
+#kbRows{display:grid;grid-template-columns:auto auto;gap:4px 14px;align-items:center;margin:4px 0}#kbRows span{text-align:right;font-weight:700;color:#d9d2ff}
+#kbRows button{min-width:130px;min-height:38px;margin:0;font-size:17px;background:#2c2160;border:2px solid rgba(255,255,255,0.35)}#kbRows button.wait{background:#ffe14d;color:#1b1530;border-color:#ffe14d}
 #menu button.lvb{display:flex;flex-direction:column;align-items:center;line-height:1.1;padding:8px 16px}#menu button.lvb span{font-size:13px;font-weight:600;opacity:0.9;margin-top:2px}
 .row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;margin:6px 0}
 #locker{position:fixed;inset:0;z-index:40;display:flex;gap:10px;padding:10px;background:#1b1530;color:#fff;font-family:"Baloo 2",system-ui,sans-serif}
@@ -109,7 +112,7 @@ canvas{display:block;width:100%;height:100%}
 <button id="bOnline" class="big" style="background:#22b07d;display:none">👥 Chơi với bạn (online)</button>
 <button id="bLocal" class="big" style="background:#e0559b">🎮 2 người 1 máy</button>
 <button id="bLocker" class="big" style="background:#8b5cf6">👕 Tủ đồ</button>
-<button id="bHelp" class="small">❓ Cách chơi</button>
+<div class="row"><button id="bKeys" class="small">⌨ Controls</button><button id="bHelp" class="small">❓ Cách chơi</button></div>
 </div>
 <div id="vCpu" class="view hide">
 <p class="lead">Chọn độ khó</p>
@@ -127,6 +130,12 @@ canvas{display:block;width:100%;height:100%}
 <button class="small stamT">⚡ Thể lực: BẬT</button>
 <button class="small back">← Quay lại</button>
 </div>
+<div id="vKeys" class="view hide">
+<p class="lead">Click a key, then press the new key (Esc cancels)</p>
+<div class="seg"><button data-s="solo" class="on">1 Player</button><button data-s="p1">Co-op P1</button><button data-s="p2">Co-op P2</button></div>
+<div id="kbRows"></div>
+<div class="row"><button id="kbReset" class="small">↺ Reset to default</button><button class="small back">← Quay lại</button></div>
+</div>
 <div id="vHelp" class="view hide">
 <p><b>Cần tròn bên trái:</b> kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
 <p><b>2 người 1 máy (bàn phím):</b> Người 1: A D chạy, W nhảy, S lăn, B hất, C bỏ nhỏ, V đập. Người 2: phím mũi tên để chạy, nhảy, lăn, K hất, J bỏ nhỏ, L đập. Trước trận mỗi người chọn đồ và vợt.</p>
@@ -137,7 +146,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15q'
+const BUILD='2026-12-15r'
 const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -437,8 +446,32 @@ const remote={mx:0,seen:{}};
 const simIn={p:{mx:0,c:0},c:{mx:0,c:0}}; // inputs of the tick being simulated (rollback mode)       // guest's inputs as seen by the host
 const outSeq={};                    // guest's own input counters
 const stickVal=x=>{const a=Math.min(1,Math.max(0,(Math.abs(x)-0.12)/0.5));return Math.sign(x)*a*a*(3-2*a)};
-function localMove(){const k=local2()?(keys.KeyD?1:0)-(keys.KeyA?1:0):(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0);return k||stickVal(joy.x)}
-const p2Move=()=>(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0); // player 2 in "2 người 1 máy"
+// ---- key bindings (player can change them in the Controls menu; saved in clb_kb) ----
+const KB_ACTS=['left','right','jump','dive','hit','drop','smash'];
+const KB_NAMES={left:'Move left',right:'Move right',jump:'Jump',dive:'Dive',hit:'Clear',drop:'Drop',smash:'Smash'};
+const KB_DEF={solo:{left:'KeyA',right:'KeyD',jump:'KeyW',dive:'KeyS',hit:'Space',drop:'KeyL',smash:'KeyK'},
+  p1:{left:'KeyA',right:'KeyD',jump:'KeyW',dive:'KeyS',hit:'KeyB',drop:'KeyC',smash:'KeyV'},
+  p2:{left:'ArrowLeft',right:'ArrowRight',jump:'ArrowUp',dive:'ArrowDown',hit:'KeyK',drop:'KeyJ',smash:'KeyL'}};
+const KB_ALT={solo:{left:'ArrowLeft',right:'ArrowRight',jump:'ArrowUp',dive:'ArrowDown',hit:'Enter'},p1:{},p2:{hit:'Numpad1',drop:'Numpad3',smash:'Numpad2'}}; // extra keys, used only while not bound to anything
+const KB=(()=>{const v=store.get('kb',null)||{},o={};for(const s in KB_DEF){o[s]={...KB_DEF[s]};if(v[s])for(const a of KB_ACTS)if(typeof v[s][a]==='string')o[s][a]=v[s][a]}return o})();
+const kbGroup=s=>s==='solo'?['solo']:['p1','p2'];
+function kbBound(s,code){for(const g of kbGroup(s))for(const a of KB_ACTS)if(KB[g][a]===code)return true;return false}
+function kbAlt(s,a){const c=KB_ALT[s][a];return c&&!kbBound(s,c)?c:null}
+function codeAct(s,code){for(const a of KB_ACTS)if(KB[s][a]===code)return a;for(const a in KB_ALT[s])if(KB_ALT[s][a]===code&&!kbBound(s,code))return a;return null}
+const kHeld=(s,a)=>!!(keys[KB[s][a]]||(kbAlt(s,a)&&keys[kbAlt(s,a)]));
+function keyName(c){if(!c)return '?';if(c==='Space')return 'SPACE';if(c.startsWith('Key'))return c.slice(3);if(c.startsWith('Digit'))return c.slice(5);
+  const A={ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Enter:'ENTER',ShiftLeft:'L-SHIFT',ShiftRight:'R-SHIFT',ControlLeft:'L-CTRL',ControlRight:'R-CTRL',AltLeft:'L-ALT',AltRight:'R-ALT',Tab:'TAB',Backspace:'BKSP',Semicolon:';',Comma:',',Period:'.',Slash:'/',Quote:"'",BracketLeft:'[',BracketRight:']',Backslash:'\\',Minus:'-',Equal:'=',Backquote:'`'};
+  if(A[c])return A[c];if(c.startsWith('Numpad'))return 'NUM '+c.slice(6);return c.toUpperCase()}
+const kLabel=(s,a)=>keyName(KB[s][a])+(kbAlt(s,a)?' / '+keyName(kbAlt(s,a)):'');
+let kbScheme='solo',kbWait=null;
+function kbShow(){document.querySelectorAll('#vKeys .seg button').forEach(b=>b.classList.toggle('on',b.dataset.s===kbScheme));
+  const r=$('kbRows');r.innerHTML='';for(const a of KB_ACTS){const l=document.createElement('span');l.textContent=KB_NAMES[a];const b=document.createElement('button');
+    b.textContent=kbWait===a?'press a key…':kLabel(kbScheme,a);if(kbWait===a)b.className='wait';b.onclick=()=>{kbWait=kbWait===a?null:a;kbShow()};r.append(l,b)}}
+function kbSet(code){const a=kbWait;kbWait=null;if(code!=='Escape'&&a){const old=KB[kbScheme][a];
+    for(const g of kbGroup(kbScheme))for(const x of KB_ACTS)if(KB[g][x]===code&&!(g===kbScheme&&x===a))KB[g][x]=old; // key already used: swap
+    KB[kbScheme][a]=code;store.set('kb',KB)}kbShow()}
+function localMove(){const k=local2()?(kHeld('p1','right')?1:0)-(kHeld('p1','left')?1:0):(kHeld('solo','right')?1:0)-(kHeld('solo','left')?1:0);return k||stickVal(joy.x)}
+const p2Move=()=>(kHeld('p2','right')?1:0)-(kHeld('p2','left')?1:0); // player 2 in "2 người 1 máy"
 let charge2=null; // player 2's HẤT CẦU hold
 function pressP2(id,pw){if(state==='menu'||state==='wait')return;if(state==='over'){newGame();return}act(C,id,p2Move(),pw)}
 function ctrlMove(pl){if(rb)return simIn[pl===P?'p':'c'].mx;if(pl===P)return isGuest()?0:localMove();return mode==='online'?remote.mx:local2()?p2Move():0}
@@ -492,14 +525,14 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyUpdate(toLogical(e))});
 const P1K={KeyW:'jump',KeyS:'dive',KeyB:'hit',KeyC:'drop',KeyV:'smash'},P2K={ArrowUp:'jump',ArrowDown:'dive',KeyK:'hit',Numpad1:'hit',KeyJ:'drop',Numpad3:'drop',KeyL:'smash',Numpad2:'smash'};
 function localKey(e){ // 2 players, 1 keyboard: P1 = WASD + B (hất) / V (đập), P2 = arrows + K (hất) / L (đập)
-  let m=P1K[e.code],two=false;if(!m){m=P2K[e.code];two=!!m}if(!m)return;e.preventDefault();
+  let m=codeAct('p1',e.code),two=false;if(!m){m=codeAct('p2',e.code);two=!!m}if(!m)return;e.preventDefault();if(m==='left'||m==='right')return;
   if(two){if(m==='hit'){if(state==='over'){newGame();return}pressP2('hit',1);return}
-    if(m==='jump'&&keys.ArrowRight)m='jumpBack';pressP2(m);return}
-  if(m==='hit'){chargeStart('k'+e.code);return}if(m==='jump'&&keys.KeyA)m='jumpBack';press(m)}
-addEventListener('keydown',e=>{if(e.repeat||e.target&&e.target.tagName==='INPUT')return;if(pick.on){pkKey(e);return}if(state==='intro'){endIntro();return}keys[e.code]=true;
+    if(m==='jump'&&kHeld('p2','right'))m='jumpBack';pressP2(m);return}
+  if(m==='hit'){chargeStart('k'+e.code);return}if(m==='jump'&&kHeld('p1','left'))m='jumpBack';press(m)}
+addEventListener('keydown',e=>{if(kbWait){e.preventDefault();if(!e.repeat)kbSet(e.code);return}if(e.repeat||e.target&&e.target.tagName==='INPUT')return;if(pick.on){pkKey(e);return}if(state==='intro'){endIntro();return}keys[e.code]=true;
   if(local2()){localKey(e);return}
-  const me=mePl(),back=me.dir>0?(keys.ArrowLeft||keys.KeyA):(keys.ArrowRight||keys.KeyD);
-  const m={ArrowUp:back?'jumpBack':'jump',KeyW:back?'jumpBack':'jump',ArrowDown:'dive',KeyS:'dive',Space:'hit',KeyJ:'hit',KeyK:'smash',KeyL:'drop',Enter:'hit'}[e.code];if(m==='hit'){e.preventDefault();chargeStart('k'+e.code);return}
+  const me=mePl(),back=me.dir>0?kHeld('solo','left'):kHeld('solo','right');
+  let m=codeAct('solo',e.code);if(m==='left'||m==='right')m=null;if(m==='jump'&&back)m='jumpBack';if(m==='hit'){e.preventDefault();chargeStart('k'+e.code);return}
   if(m){e.preventDefault();press(m)}if(isGuest())sendInput()});
 addEventListener('keyup',e=>{keys[e.code]=false;chargeEnd('k'+e.code);
   if(charge2&&charge2.src===e.code){const t=charge2.t,R=RACKETS[C.r]||RACKETS[0],pw=Math.min(1,t/(CHARGE_T*(1-(R.c-5)*0.05)));charge2=null;pressP2(t<TAP_DROP?'drop':'hit',t<TAP_DROP?undefined:pw)}if(isGuest())sendInput()});
@@ -528,9 +561,11 @@ function goFull(toggle){if(CG)return;
 }
 function lockLand(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}
 $('bFs').onclick=()=>goFull(true);
-function menuView(v){for(const id of ['vMain','vCpu','vOnline','vHelp'])$(id).classList.toggle('hide',id!==v);const b=$('bIntro');if(b)b.style.display=v==='vMain'?'':'none'}
+function menuView(v){for(const id of ['vMain','vCpu','vOnline','vHelp','vKeys'])$(id).classList.toggle('hide',id!==v);const b=$('bIntro');if(b)b.style.display=v==='vMain'?'':'none'}
 $('bIntro').onclick=()=>{showMenu(false);status('');introT=0;introReset();state='intro'}; // back to the title screen
-$('bOnline').onclick=()=>{menuView('vOnline');status('')};$('bHelp').onclick=()=>{menuView('vHelp');status('')};
+$('bOnline').onclick=()=>{menuView('vOnline');status('')};$('bKeys').onclick=()=>{kbWait=null;menuView('vKeys');status('');kbShow()};
+document.querySelectorAll('#vKeys .seg button').forEach(b=>b.onclick=()=>{kbScheme=b.dataset.s;kbWait=null;kbShow()});
+$('kbReset').onclick=()=>{KB[kbScheme]={...KB_DEF[kbScheme]};if(kbScheme!=='solo'){const o=kbScheme==='p1'?'p2':'p1';for(const a of KB_ACTS)if(Object.values(KB[kbScheme]).includes(KB[o][a]))KB[o]={...KB_DEF[o]}}kbWait=null;store.set('kb',KB);kbShow()};$('bHelp').onclick=()=>{menuView('vHelp');status('')};
 document.querySelectorAll('#menu .back').forEach(b=>b.onclick=()=>{menuView('vMain');status('')});
 for(const el of [...document.querySelectorAll('#menu .lvb'),$('bHost'),$('bJoin')])el.addEventListener('click',()=>{if(!CG&&matchMedia('(pointer:coarse)').matches&&!isFull())goFull(false)});
 // ---------- 2 người 1 máy: pick outfit + racket for each player ----------
@@ -543,12 +578,12 @@ function pkDo(i,k){const s=pick.sel[i];
   else if(k==='r-'||k==='r+'){s.r=(s.r+(k==='r+'?1:RACKETS.length-1))%RACKETS.length;pick.rdy[i]=false}
   else if(k==='go'){pick.rdy[i]=!pick.rdy[i];if(pick.rdy[0]&&pick.rdy[1]){pkStart();return}}
   pkShow()}
-function pkOpen(){const a=myLook(),b=store.get('look2',null);pick.sel=[{...a},b&&OUTFITS[b.o]&&RACKETS[b.r]?{o:b.o,r:b.r}:{o:a.o===1?0:1,r:0}];pick.rdy=[false,false];pick.on=true;$('pick').classList.remove('hide');pkShow()}
+function pkOpen(){const a=myLook(),b=store.get('look2',null);pick.sel=[{...a},b&&OUTFITS[b.o]&&RACKETS[b.r]?{o:b.o,r:b.r}:{o:a.o===1?0:1,r:0}];pick.rdy=[false,false];pick.on=true;$('pick').classList.remove('hide');document.querySelectorAll('#pick .pkH').forEach((h,i)=>{const sc=i?'p2':'p1',K=x=>keyName(KB[sc][x]);h.textContent=K('left')+' '+K('right')+' outfit · '+K('jump')+' '+K('dive')+' racket · '+K('hit')+' ready'});pkShow()}
 function pkStart(){pick.on=false;$('pick').classList.add('hide');store.set('look',pick.sel[0]);store.set('look2',pick.sel[1]);
   leaveNet();mode='local';LOOK.p={...pick.sel[0]};LOOK.c={...pick.sel[1]};charge2=null;showMenu(false);newGame()}
 document.querySelectorAll('#pick .pkCol').forEach((c,i)=>c.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>pkDo(i,b.dataset.k)));
 $('pkStart').onclick=pkStart;$('pkBack').onclick=()=>{pick.on=false;$('pick').classList.add('hide')};
-function pkKey(e){const m={KeyA:[0,'o-'],KeyD:[0,'o+'],KeyW:[0,'r-'],KeyS:[0,'r+'],KeyB:[0,'go'],ArrowLeft:[1,'o-'],ArrowRight:[1,'o+'],ArrowUp:[1,'r-'],ArrowDown:[1,'r+'],KeyK:[1,'go'],Enter:[-1]}[e.code];
+function pkKey(e){const P2A={left:'o-',right:'o+',jump:'r-',dive:'r+',hit:'go'};let m=e.code==='Enter'?[-1]:null;if(!m){const a=codeAct('p1',e.code);if(P2A[a])m=[0,P2A[a]]}if(!m){const a=codeAct('p2',e.code);if(P2A[a])m=[1,P2A[a]]}
   if(!m)return;e.preventDefault();if(m[0]<0){pkStart();return}pkDo(m[0],m[1])}
 $('bLocal').onclick=pkOpen;
 $('bCpu').onclick=()=>{menuView('vCpu');status('');impInfo()};
@@ -1219,11 +1254,12 @@ function drawControls(){
     ctx.save();ctx.font=`700 ${Math.round(r*0.23)}px "Baloo 2",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillStyle='rgba(255,255,255,0.9)';
     if(ctx.letterSpacing!==undefined)ctx.letterSpacing='1px';ctx.fillText(b.label,q.x,q.y+r*0.56);ctx.restore();
-    if(!touchDev)keycap({hit:'SPACE',smash:'K',drop:'L'}[b.id],q.x,Math.min(q.y+b.r+18,H-16),dn||keys[{hit:'Space',smash:'KeyK',drop:'KeyL'}[b.id]])}
+    if(!touchDev)keycap(kLabel('solo',b.id),q.x,Math.min(q.y+b.r+18,H-16),dn||kHeld('solo',b.id))}
   // on a computer: show which keyboard key does what, right under each control
-  if(!touchDev){keycap('W ↑',h.x,h.y-JR-38,keys.KeyW||keys.ArrowUp);keycap('S ↓',h.x+46,h.y+JR+12,keys.KeyS||keys.ArrowDown);keycap('A ←',Math.max(34,h.x-JR-30),h.y,keys.KeyA||keys.ArrowLeft);keycap('D →',h.x+JR+30,h.y,keys.KeyD||keys.ArrowRight)}
+  if(!touchDev){keycap(kLabel('solo','jump'),h.x,h.y-JR-38,kHeld('solo','jump'));keycap(kLabel('solo','dive'),h.x+46,h.y+JR+12,kHeld('solo','dive'));const wl=kLabel('solo','left');keycap(wl,Math.max(20+wl.length*5,h.x-JR-30),h.y,kHeld('solo','left'));keycap(kLabel('solo','right'),h.x+JR+30,h.y,kHeld('solo','right'))}
   ctx.globalAlpha=1;ctx.textBaseline='alphabetic';ctx.textAlign='center';
 }
+function kbLegend(s){const K=a=>keyName(KB[s][a]);return (s==='p1'?'PLAYER 1:  ':'PLAYER 2:  ')+K('left')+' '+K('right')+' run · '+K('jump')+' jump · '+K('dive')+' dive · '+K('hit')+' clear · '+K('drop')+' drop · '+K('smash')+' smash'}
 function keycap(t,x,y,on){ctx.save();ctx.font='800 15px "Baloo 2",sans-serif';const w=Math.max(30,ctx.measureText(t).width+16),h=24;
   ctx.fillStyle=on?'rgba(255,225,77,0.95)':'rgba(15,10,35,0.78)';rr(x-w/2,y-h/2,w,h,6);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=on?'#fff':'rgba(255,255,255,0.75)';ctx.stroke();
   ctx.fillStyle=on?'#1b1530':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x,y+1);ctx.restore()}
@@ -1263,7 +1299,7 @@ function draw(){
       else if(performance.now()-net.t0>30000)txt(net.room.p2p?'Giữ màn hình này mở. Nếu bạn ấy vẫn chưa vào được, cả hai tải lại trang và thử Wi-Fi khác.':'Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.',W/2,510,24,'#ffb3a8')}
     else if(net){txt('Đang vào phòng '+net.code+'...',W/2,300,46,'#ffe14d');if(net.mismatch){txt('Hai máy đang khác phiên bản game. Cả hai tải lại trang rồi thử lại nhé.',W/2,370,28,'#ffb3a8');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}
     else if(performance.now()-net.t0>8000){txt(!net.hostSeen?'Chưa thấy phòng '+net.code+'. Kiểm tra lại mã, chủ phòng phải đang mở màn hình mã phòng.':'Đã thấy phòng, đang nối máy...',W/2,370,28,'#fff');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}}}
-  if(state!=='menu'&&!window.__hideUI){if(state!=='wait'){if(local2()&&!touchDev){txt('NGƯỜI 1:  A D chạy · W nhảy · S lăn · B hất · C bỏ nhỏ · V đập',W*0.25+20,H-22,19,'#bcd3ff');txt('NGƯỜI 2:  ← → chạy · ↑ nhảy · ↓ lăn · K hất · J bỏ nhỏ · L đập',W*0.75,H-22,19,'#ffc2ca')}else drawControls()}
+  if(state!=='menu'&&!window.__hideUI){if(state!=='wait'){if(local2()&&!touchDev){txt(kbLegend('p1'),W*0.25+20,H-22,19,'#bcd3ff');txt(kbLegend('p2'),W*0.75,H-22,19,'#ffc2ca')}else drawControls()}
     topBtn(MENU_BTN.x,MENU_BTN.y,26,()=>{ctx.beginPath();for(let i=-1;i<=1;i++){ctx.moveTo(MENU_BTN.x-11,MENU_BTN.y+i*8);ctx.lineTo(MENU_BTN.x+11,MENU_BTN.y+i*8)}ctx.stroke()});
     if(CG)topBtn(FS_BTN.x,FS_BTN.y,26,()=>{const fx=FS_BTN.x,fy=FS_BTN.y;ctx.beginPath();ctx.moveTo(fx-12,fy-5);ctx.lineTo(fx-6,fy-5);ctx.lineTo(fx+1,fy-11);ctx.lineTo(fx+1,fy+11);ctx.lineTo(fx-6,fy+5);ctx.lineTo(fx-12,fy+5);ctx.closePath();ctx.stroke();
       ctx.beginPath();if(MUTED||SDK_MUTE){ctx.moveTo(fx+6,fy-6);ctx.lineTo(fx+14,fy+6);ctx.moveTo(fx+14,fy-6);ctx.lineTo(fx+6,fy+6)}else{ctx.arc(fx+3,fy,8,-0.9,0.9);ctx.moveTo(fx+9,fy-11);ctx.arc(fx+3,fy,13,-0.95,0.95)}ctx.stroke()});
