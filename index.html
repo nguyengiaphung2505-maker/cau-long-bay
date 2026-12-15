@@ -99,14 +99,14 @@ canvas{display:block;width:100%;height:100%}
 </div>
 <div id="vHelp" class="view hide">
 <p><b>Cần tròn bên trái:</b> kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
-<p><b>HẤT CẦU:</b> giữ rồi thả, giữ lâu thì hất cao sâu, bấm nhanh thì đẩy thấp. <b>BỎ NHỎ:</b> thả cầu gần lưới. <b>SMASH:</b> khi cầu ở cao, đang nhảy thì thành JUMP SMASH.</p>
+<p><b>HẤT CẦU:</b> chạm nhẹ là BỎ NHỎ, giữ rồi thả để hất, giữ càng lâu càng cao sâu. <b>BỎ NHỎ:</b> thả cầu gần lưới. <b>SMASH:</b> khi cầu ở cao, đang nhảy thì thành JUMP SMASH.</p>
 <p>Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.</p>
 <button class="small back">← Quay lại</button>
 </div>
 <p id="st"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15b'; // bump on every release: both phones must run the same build to play online
+const BUILD='2026-12-15c'; // bump on every release: both phones must run the same build to play online
 {
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const TS=1.1; // shuttle speed-up: same flight paths, played faster
@@ -280,7 +280,8 @@ function press(id,pw){
 // HẤT CẦU charges while held: release to hit. Longer hold = higher and deeper.
 const CHARGE_T=0.6;let charge=null,outPow=0.85;
 function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait'||charge)return;charge={src,t:0}}
-function chargeEnd(src){if(!charge||charge.src!==src)return;const pw=Math.min(1,charge.t/chargeT());charge=null;press('hit',pw)}
+const TAP_DROP=0.15; // a light tap on HẤT CẦU (shorter than this) plays a drop shot instead
+function chargeEnd(src){if(!charge||charge.src!==src)return;const t=charge.t,pw=Math.min(1,t/chargeT());charge=null;if(t<TAP_DROP)press('drop');else press('hit',pw)}
 function act(pl,id,mv,pw){
   if(state==='over'){if(rb&&pl===P&&id==='hit')newGame();return}
   if(id==='jump')jump(pl,false,mv);
