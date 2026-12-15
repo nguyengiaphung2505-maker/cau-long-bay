@@ -31,6 +31,7 @@ canvas{display:block;width:100%;height:100%}
 #menu button.big{width:min(340px,80vw);font-size:22px;min-height:56px;margin:6px 0}
 #menu button.small{background:rgba(255,255,255,0.12);font-size:16px;min-height:40px;padding:6px 16px;margin-top:8px}
 #menu #bLang{position:fixed;top:12px;left:12px;height:44px;padding:0 14px;margin:0;border-radius:22px;background:rgba(255,255,255,0.14);font-size:15px;width:auto;min-width:0}
+#menu #bIntro{position:fixed;top:12px;left:12px;height:44px;padding:0 16px;margin:0;border-radius:22px;background:rgba(255,255,255,0.14);font-size:16px;width:auto;min-width:0}
 #menu button.corner{position:fixed;top:12px;right:12px;width:48px;height:48px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,0.12);font-size:22px}
 #menu p.lead{margin-bottom:6px}#menu p.or{margin-top:10px;font-size:14px;opacity:0.8}
 #menu b{color:#fff}
@@ -100,7 +101,8 @@ canvas{display:block;width:100%;height:100%}
 </div>
 <div id="rot"><div class="ph"></div><div>Xoay ngang điện thoại để chơi</div><small>Nếu màn hình không xoay, hãy tắt khóa xoay màn hình của điện thoại.</small></div>
 <canvas id="c" aria-label="Màn chơi cầu lông 2D"></canvas>
-<div id="menu" class="hide"><button id="bFs" class="corner" aria-label="Toàn màn hình">⛶</button><div id="mbox">
+<div id="menu" class="hide"><button id="bIntro">← Back</button>
+<button id="bFs" class="corner" aria-label="Toàn màn hình">⛶</button><div id="mbox">
 <h1>CẦU LÔNG BAY</h1>
 <div id="vMain" class="view">
 <button id="bCpu" class="big" style="background:#5c8dff">▶ Đấu với máy</button>
@@ -135,7 +137,8 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15k'; // bump on every release: both phones must run the same build to play online
+const BUILD='2026-12-15m'
+const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
 // goes through T(), which swaps the Vietnamese phrases below for English ones (longest phrase first).
@@ -277,7 +280,8 @@ addEventListener('resize',resize);resize();
 
 // ---------- audio ----------
 let ac=null;
-function snd(f,d,type,vol,slide){if(RESIM)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type||'square';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*(slide||0.5),n+d);g.gain.setValueAtTime(vol||0.15,n);g.gain.exponentialRampToValueAtTime(0.001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)}catch(e){}}
+let MUTED=false,SDK_MUTE=false;try{MUTED=localStorage.getItem('clb_mute')==='1'}catch(e){}
+function snd(f,d,type,vol,slide){if(RESIM||MUTED||SDK_MUTE)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type||'square';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*(slide||0.5),n+d);g.gain.setValueAtTime(vol||0.15,n);g.gain.exponentialRampToValueAtTime(0.001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)}catch(e){}}
 let RESIM=false,rb=null;
 const sfx={hit:()=>snd(900,0.07,'triangle',0.3,0.6),smash:()=>{snd(1400,0.12,'sawtooth',0.22,0.3);snd(180,0.2,'square',0.15)},
   jump:()=>snd(300,0.12,'sine',0.12,2),point:()=>snd(660,0.25,'sine',0.18,1.5),lose:()=>snd(220,0.35,'sawtooth',0.15),net:()=>snd(120,0.25,'square',0.18)};
@@ -463,7 +467,7 @@ function joyUpdate(p){
 const MENU_BTN={x:46,y:42,r:30},FS_BTN={x:118,y:42,r:30};
 cv.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='intro'){endIntro();return}const p=toLogical(e);
   if(state!=='menu'&&Math.hypot(p.x-MENU_BTN.x,p.y-MENU_BTN.y)<MENU_BTN.r+12){toMenu();return}
-  if(state!=='menu'&&Math.hypot(p.x-FS_BTN.x,p.y-FS_BTN.y)<FS_BTN.r+10){goFull(true);return}
+  if(state!=='menu'&&Math.hypot(p.x-FS_BTN.x,p.y-FS_BTN.y)<FS_BTN.r+10){if(CG){MUTED=!MUTED;try{localStorage.setItem('clb_mute',MUTED?'1':'0')}catch(e){}}else goFull(true);return}
   if(state==='menu'||state==='wait')return;
   if(state==='over'){press('hit');return}
   if(p.x<W*0.5&&joy.id===null){joy.id=e.pointerId;
@@ -495,7 +499,7 @@ function showMenu(v){menuEl.classList.toggle('hide',!v)}
 function status(t){stEl.textContent=t}
 try{document.getElementById('ver').textContent='Phiên bản '+BUILD}catch(e){}
 // a phone that still has an older cached copy reloads itself, so both friends end up on the same build
-if(location.protocol.startsWith('http')&&!/claude|anthropic/.test(location.hostname))
+if(!CG&&location.protocol.startsWith('http')&&!/claude|anthropic/.test(location.hostname))
   fetch(location.pathname+'?nc='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const BUILD='([^']+)'/);
     if(m&&m[1]!==BUILD){const k='clb_reload_'+m[1];if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,1);location.replace(location.pathname+'?v='+m[1])}}}).catch(()=>{});
 async function leaveNet(){const n=net;net=null;rb=null;mode='cpu';if(n){try{n.unsub&&n.unsub()}catch(e){}try{await n.room.leave()}catch(e){}}}
@@ -503,7 +507,7 @@ function toMenu(){leaveNet();state='menu';showMenu(true);status('');menuView('vM
 // full screen: real Fullscreen API where the browser allows it (Android/desktop), plus landscape lock;
 // on iPhone use Share > Add to Home Screen (manifest + apple meta tags open it without browser bars)
 const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
-function goFull(toggle){
+function goFull(toggle){if(CG)return;
   const d=document,el=d.documentElement;
   if(toggle&&isFull()){(d.exitFullscreen||d.webkitExitFullscreen||(()=>{})).call(d);return}
   const req=el.requestFullscreen||el.webkitRequestFullscreen;
@@ -512,10 +516,11 @@ function goFull(toggle){
 }
 function lockLand(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}
 $('bFs').onclick=()=>goFull(true);
-function menuView(v){for(const id of ['vMain','vCpu','vOnline','vHelp'])$(id).classList.toggle('hide',id!==v)}
+function menuView(v){for(const id of ['vMain','vCpu','vOnline','vHelp'])$(id).classList.toggle('hide',id!==v);const b=$('bIntro');if(b)b.style.display=v==='vMain'?'':'none'}
+$('bIntro').onclick=()=>{showMenu(false);status('');introT=0;introReset();state='intro'}; // back to the title screen
 $('bOnline').onclick=()=>{menuView('vOnline');status('')};$('bHelp').onclick=()=>{menuView('vHelp');status('')};
 document.querySelectorAll('#menu .back').forEach(b=>b.onclick=()=>{menuView('vMain');status('')});
-for(const el of [...document.querySelectorAll('#menu .lvb'),$('bHost'),$('bJoin')])el.addEventListener('click',()=>{if(matchMedia('(pointer:coarse)').matches&&!isFull())goFull(false)});
+for(const el of [...document.querySelectorAll('#menu .lvb'),$('bHost'),$('bJoin')])el.addEventListener('click',()=>{if(!CG&&matchMedia('(pointer:coarse)').matches&&!isFull())goFull(false)});
 // ---------- 2 người 1 máy: pick outfit + racket for each player ----------
 const pick={on:false,t:0,sel:[{o:0,r:0},{o:1,r:0}],rdy:[false,false]};
 function pkShow(){document.querySelectorAll('#pick .pkCol').forEach((c,i)=>{const s=pick.sel[i];c.querySelector('.pkO').textContent='👕 '+OUTFITS[s.o].n;
@@ -547,7 +552,7 @@ function loadScript(src){return new Promise((ok,no)=>{const e=document.createEle
 const RELAYS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 function relayConnect(code,role,onData){
   return new Promise(async res=>{
-    try{if(!window.mqtt)await loadScript('https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js')}catch(e){res(null);return}
+    try{if(!window.mqtt)await loadScript(CG?'mqtt.min.js':'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js')}catch(e){res(null);return}
     const urls=window.RELAY_URLS||RELAYS,me='clb1/'+code+'/'+role,them='clb1/'+code+'/'+(role==='host'?'guest':'host');
     let done=false,left=urls.length;
     urls.forEach(u=>{let c;try{c=window.mqtt.connect(u,{connectTimeout:8000,reconnectPeriod:2000,clean:true,clientId:'clb_'+Math.random().toString(36).slice(2,12)})}catch(e){if(--left===0&&!done)res(null);return}
@@ -570,7 +575,7 @@ async function peerRoom(role,code){
   const relayP=relayConnect(code,role,d=>{if(d.__m&&direct())return;got(d)}).then(r=>relay=r);
   // 2) direct link
   const peerP=(async()=>{
-    if(!window.Peer)await loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js');
+    if(!window.Peer)await loadScript(CG?'peerjs.min.js':'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js');
     const id='caulongbay-v1-'+code,opts=window.PEER_OPTS||{config:{iceServers:[
       {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
       {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}]}};
@@ -1236,7 +1241,9 @@ function draw(){
     else if(performance.now()-net.t0>8000){txt(!net.hostSeen?'Chưa thấy phòng '+net.code+'. Kiểm tra lại mã, chủ phòng phải đang mở màn hình mã phòng.':'Đã thấy phòng, đang nối máy...',W/2,370,28,'#fff');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}}}
   if(state!=='menu'){if(state!=='wait'){if(local2()&&!touchDev){txt('NGƯỜI 1:  A D chạy · W nhảy · S lăn · B hất (chạm nhẹ = bỏ nhỏ) · V đập',W*0.25+20,H-22,19,'#bcd3ff');txt('NGƯỜI 2:  ← → chạy · ↑ nhảy · ↓ lăn · K hất · L đập',W*0.75,H-22,19,'#ffc2ca')}else drawControls()}
     topBtn(MENU_BTN.x,MENU_BTN.y,26,()=>{ctx.beginPath();for(let i=-1;i<=1;i++){ctx.moveTo(MENU_BTN.x-11,MENU_BTN.y+i*8);ctx.lineTo(MENU_BTN.x+11,MENU_BTN.y+i*8)}ctx.stroke()});
-    topBtn(FS_BTN.x,FS_BTN.y,26,()=>{ctx.beginPath();const fx=FS_BTN.x,fy=FS_BTN.y,k=isFull()?-1:1;
+    if(CG)topBtn(FS_BTN.x,FS_BTN.y,26,()=>{const fx=FS_BTN.x,fy=FS_BTN.y;ctx.beginPath();ctx.moveTo(fx-12,fy-5);ctx.lineTo(fx-6,fy-5);ctx.lineTo(fx+1,fy-11);ctx.lineTo(fx+1,fy+11);ctx.lineTo(fx-6,fy+5);ctx.lineTo(fx-12,fy+5);ctx.closePath();ctx.stroke();
+      ctx.beginPath();if(MUTED||SDK_MUTE){ctx.moveTo(fx+6,fy-6);ctx.lineTo(fx+14,fy+6);ctx.moveTo(fx+14,fy-6);ctx.lineTo(fx+6,fy+6)}else{ctx.arc(fx+3,fy,8,-0.9,0.9);ctx.moveTo(fx+9,fy-11);ctx.arc(fx+3,fy,13,-0.95,0.95)}ctx.stroke()});
+    else topBtn(FS_BTN.x,FS_BTN.y,26,()=>{ctx.beginPath();const fx=FS_BTN.x,fy=FS_BTN.y,k=isFull()?-1:1;
       for(const [sx2,sy2] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const cx2=fx+sx2*11,cy2=fy+sy2*11;ctx.moveTo(cx2,cy2-sy2*7*k);ctx.lineTo(cx2,cy2);ctx.lineTo(cx2-sx2*7*k,cy2)}ctx.stroke()});
     if(mode==='online'&&net){txt(isGuest()?'Bạn là bên ĐỎ':'Bạn là bên XANH',W/2,108,24,isGuest()?'#ff8a96':'#7fb2ff')}}
 }
@@ -1430,6 +1437,15 @@ function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;if(charge)c
   draw();requestAnimationFrame(loop)}
 introReset();
 window.__drawFig=drawFigure;window.__game={openLocker,OUTFITS,RACKETS,get rb(){return rb},RB_SNAP,endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
+if(CG){const b=$('bFs');if(b)b.style.display='none'}
+// iOS: wake the audio up again inside a tap after the page was in the background
+for(const ev of ['touchend','click','keydown'])addEventListener(ev,()=>{try{if(ac&&ac.state==='suspended')ac.resume()}catch(e){}},{passive:true});
+// CrazyGames SDK: gameplay start/stop around matches, their mute setting wins
+let cgSDK=null,cgPlaying=false;
+if(CG)(async()=>{try{if(!window.CrazyGames)await loadScript('https://sdk.crazygames.com/crazygames-sdk-v3.js');const S=window.CrazyGames.SDK;await S.init();
+  if(S.environment==='disabled')return;cgSDK=S;const ap=st=>{SDK_MUTE=!!(st&&st.muteAudio)};ap(S.game.settings);S.game.addSettingsChangeListener(ap)}catch(e){}})();
+function cgTick(){if(!cgSDK)return;const p=['serve','play','point'].includes(state)&&!pick.on&&!lk.on;if(p!==cgPlaying){cgPlaying=p;try{p?cgSDK.game.gameplayStart():cgSDK.game.gameplayStop()}catch(e){}}}
+setInterval(cgTick,250);
 applyLang();
 requestAnimationFrame(loop);
 }
