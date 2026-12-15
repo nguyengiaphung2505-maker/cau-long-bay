@@ -146,8 +146,8 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15t'
-const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
+const BUILD='2026-12-15u'
+const POKI=!!window.POKI_BUILD,CG=!!(window.CG_BUILD||POKI); // CG = any game-portal build (CrazyGames or Poki); // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
 // goes through T(), which swaps the Vietnamese phrases below for English ones (longest phrase first).
@@ -301,7 +301,8 @@ addEventListener('resize',resize);resize();
 // ---------- audio ----------
 let ac=null;
 let MUTED=false,SDK_MUTE=false;try{MUTED=localStorage.getItem('clb_mute')==='1'}catch(e){}
-function snd(f,d,type,vol,slide){if(RESIM||MUTED||SDK_MUTE)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type||'square';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*(slide||0.5),n+d);g.gain.setValueAtTime(vol||0.15,n);g.gain.exponentialRampToValueAtTime(0.001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)}catch(e){}}
+let adOn=false,pokiSDK=null;
+function snd(f,d,type,vol,slide){if(RESIM||MUTED||SDK_MUTE||adOn)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type||'square';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*(slide||0.5),n+d);g.gain.setValueAtTime(vol||0.15,n);g.gain.exponentialRampToValueAtTime(0.001,n+d);o.connect(g).connect(ac.destination);o.start();o.stop(n+d)}catch(e){}}
 let RESIM=false,rb=null;
 const sfx={hit:()=>snd(900,0.07,'triangle',0.3,0.6),smash:()=>{snd(1400,0.12,'sawtooth',0.22,0.3);snd(180,0.2,'square',0.15)},
   jump:()=>snd(300,0.12,'sine',0.12,2),point:()=>snd(660,0.25,'sine',0.18,1.5),lose:()=>snd(220,0.35,'sawtooth',0.15),net:()=>snd(120,0.25,'square',0.18)};
@@ -341,7 +342,9 @@ const LEVELS={
   imp:{name:'IMPOSSIBLE',spd:4.3,react:[0.14,0.08],smash:0.55,smashAdd:3,mis:[0.42,0.16,0.3],out:0.01,short:0.1,drop:0.25,whiff:0.25,smart:true}};
 let LV=store0('lv','hard');if(!LEVELS[LV])LV='hard';const lv=()=>LEVELS[LV];
 const store={get(k,d){try{const v=localStorage.getItem('clb_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('clb_'+k,JSON.stringify(v))}catch(e){}}};
-function newGame(){score={p:0,c:0};server='p';P=C=null;setupServe();if(mode==='cpu'&&LV==='imp')store.set('impTries',store.get('impTries',0)+1)}
+function newGame(){if(!pokiSDK)return newGame0();if(adOn)return;adOn=true; // Poki: an ad may play between matches, sound and keys are off meanwhile
+  const done=()=>{adOn=false;newGame0()};try{pokiSDK.commercialBreak(()=>{adOn=true}).then(done,done)}catch(e){done()}}
+function newGame0(){score={p:0,c:0};server='p';P=C=null;setupServe();if(mode==='cpu'&&LV==='imp')store.set('impTries',store.get('impTries',0)+1)}
 function setupServe(){
   const st0=[P?P.st:100,C?C.st:100];
   P=mkP('p');C=mkP('c');P.st=Math.min(100,st0[0]+12);C.st=Math.min(100,st0[1]+12); // a short breather between points
@@ -528,7 +531,7 @@ function localKey(e){ // 2 players, 1 keyboard: P1 = WASD + B (hất) / V (đậ
   if(two){if(m==='hit'){if(state==='over'){newGame();return}pressP2('hit',1);return}
     if(m==='jump'&&kHeld('p2','right'))m='jumpBack';pressP2(m);return}
   if(m==='hit'){chargeStart('k'+e.code);return}if(m==='jump'&&kHeld('p1','left'))m='jumpBack';press(m)}
-addEventListener('keydown',e=>{if(kbWait){e.preventDefault();if(!e.repeat)kbSet(e.code);return}if(e.repeat||e.target&&e.target.tagName==='INPUT')return;if(pick.on){pkKey(e);return}if(state==='intro'){endIntro();return}keys[e.code]=true;
+addEventListener('keydown',e=>{if(POKI&&['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)&&!(e.target&&e.target.tagName==='INPUT'))e.preventDefault();if(adOn)return;if(kbWait){e.preventDefault();if(!e.repeat)kbSet(e.code);return}if(e.repeat||e.target&&e.target.tagName==='INPUT')return;if(pick.on){pkKey(e);return}if(state==='intro'){endIntro();return}keys[e.code]=true;
   if(local2()){localKey(e);return}
   const me=mePl(),back=me.dir>0?kHeld('solo','left'):kHeld('solo','right');
   let m=codeAct('solo',e.code);if(m==='left'||m==='right')m=null;if(m==='jump'&&back)m='jumpBack';if(m==='hit'){e.preventDefault();chargeStart('k'+e.code);return}
@@ -1505,9 +1508,13 @@ if(CG){const b=$('bFs');if(b)b.style.display='none'}
 for(const ev of ['touchend','click','keydown'])addEventListener(ev,()=>{try{if(ac&&ac.state==='suspended')ac.resume()}catch(e){}},{passive:true});
 // CrazyGames SDK: gameplay start/stop around matches, their mute setting wins
 let cgSDK=null,cgPlaying=false;
-if(CG)(async()=>{try{if(!window.CrazyGames)await loadScript('https://sdk.crazygames.com/crazygames-sdk-v3.js');const S=window.CrazyGames.SDK;await S.init();
+if(window.CG_BUILD)(async()=>{try{if(!window.CrazyGames)await loadScript('https://sdk.crazygames.com/crazygames-sdk-v3.js');const S=window.CrazyGames.SDK;await S.init();
   if(S.environment==='disabled')return;cgSDK=S;const ap=st=>{SDK_MUTE=!!(st&&st.muteAudio)};ap(S.game.settings);S.game.addSettingsChangeListener(ap)}catch(e){}})();
-function cgTick(){if(!cgSDK)return;const p=['serve','play','point'].includes(state)&&!pick.on&&!lk.on;if(p!==cgPlaying){cgPlaying=p;try{p?cgSDK.game.gameplayStart():cgSDK.game.gameplayStop()}catch(e){}}}
+function cgTick(){if(!cgSDK&&!pokiSDK)return;const p=['serve','play','point'].includes(state)&&!pick.on&&!lk.on&&!adOn;if(p!==cgPlaying){cgPlaying=p;try{if(cgSDK)p?cgSDK.game.gameplayStart():cgSDK.game.gameplayStop();else p?pokiSDK.gameplayStart():pokiSDK.gameplayStop()}catch(e){}}}
+// Poki SDK (script tag added by poki/make-build.py): init, loading done, gameplay events, ads between matches
+if(POKI){addEventListener('wheel',e=>e.preventDefault(),{passive:false});
+  const ok=()=>{if(window.PokiSDK){pokiSDK=window.PokiSDK;try{pokiSDK.gameLoadingFinished()}catch(e){}}};
+  try{window.PokiSDK.init().then(ok,ok)}catch(e){}}
 setInterval(cgTick,250);
 applyLang();
 requestAnimationFrame(loop);
