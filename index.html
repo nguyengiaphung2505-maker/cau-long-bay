@@ -137,7 +137,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15o'
+const BUILD='2026-12-15p'
 const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -423,7 +423,7 @@ const joy={id:null,cx:0,cy:0,x:0,y:0,up:false,dn:false};const JR=82;
 let slashes=[];
 const ABTN=[{id:'smash',label:'SMASH',r:74,col:'#ff5a3c',pos:()=>({x:W-118,y:H-112})},
             {id:'hit',label:'HẤT CẦU',r:62,col:'#22b07d',pos:()=>({x:W-276,y:H-205})},
-            {id:'drop',label:'BỎ NHỎ',r:52,col:'#c9a227',pos:()=>({x:W-420,y:H-60})}];
+            {id:'drop',label:'BỎ NHỎ',r:52,col:'#c9a227',pos:()=>({x:W-420,y:touchDev?H-60:H-84})}];
 const abDown={};
 const joyHome=()=>({x:150,y:H-112});
 function toLogical(e){return {x:(e.clientX-ox)/scale,y:(e.clientY-oy)/scale}}
@@ -1218,9 +1218,15 @@ function drawControls(){
     btnIcon(b.id,q.x,q.y-r*0.14,r*(b.id==='smash'?0.85:0.8),c1);
     ctx.save();ctx.font=`700 ${Math.round(r*0.23)}px "Baloo 2",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillStyle='rgba(255,255,255,0.9)';
-    if(ctx.letterSpacing!==undefined)ctx.letterSpacing='1px';ctx.fillText(b.label,q.x,q.y+r*0.56);ctx.restore()}
+    if(ctx.letterSpacing!==undefined)ctx.letterSpacing='1px';ctx.fillText(b.label,q.x,q.y+r*0.56);ctx.restore();
+    if(!touchDev)keycap({hit:'SPACE',smash:'K',drop:'L'}[b.id],q.x,Math.min(q.y+b.r+18,H-16),dn||keys[{hit:'Space',smash:'KeyK',drop:'KeyL'}[b.id]])}
+  // on a computer: show which keyboard key does what, right under each control
+  if(!touchDev){keycap('W ↑',h.x,h.y-JR-38,keys.KeyW||keys.ArrowUp);keycap('S ↓',h.x+46,h.y+JR+12,keys.KeyS||keys.ArrowDown);keycap('A ←',Math.max(34,h.x-JR-30),h.y,keys.KeyA||keys.ArrowLeft);keycap('D →',h.x+JR+30,h.y,keys.KeyD||keys.ArrowRight)}
   ctx.globalAlpha=1;ctx.textBaseline='alphabetic';ctx.textAlign='center';
 }
+function keycap(t,x,y,on){ctx.save();ctx.font='800 15px "Baloo 2",sans-serif';const w=Math.max(30,ctx.measureText(t).width+16),h=24;
+  ctx.fillStyle=on?'rgba(255,225,77,0.95)':'rgba(15,10,35,0.78)';rr(x-w/2,y-h/2,w,h,6);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=on?'#fff':'rgba(255,255,255,0.75)';ctx.stroke();
+  ctx.fillStyle=on?'#1b1530':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x,y+1);ctx.restore()}
 function topBtn(x,y,r,draw){
   ctx.save();ctx.fillStyle='rgba(0,0,0,0.28)';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,0.5)';ctx.stroke();
   ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineWidth=3;ctx.lineCap='round';draw();ctx.restore()}
