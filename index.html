@@ -130,14 +130,14 @@ canvas{display:block;width:100%;height:100%}
 <div id="vHelp" class="view hide">
 <p><b>Cần tròn bên trái:</b> kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
 <p><b>2 người 1 máy (bàn phím):</b> Người 1: A D chạy, W nhảy, S lăn, B hất (chạm nhẹ là bỏ nhỏ), V đập. Người 2: phím mũi tên để chạy, nhảy, lăn, K hất, L đập. Trước trận mỗi người chọn đồ và vợt.</p>
-<p><b>HẤT CẦU:</b> chạm nhẹ là BỎ NHỎ, giữ rồi thả để hất, giữ càng lâu càng cao sâu. Bỏ nhỏ thả cầu gần lưới. <b>SMASH:</b> khi cầu ở cao, đang nhảy thì thành JUMP SMASH.</p>
+<p><b>HẤT CẦU:</b> giữ rồi thả để hất, vòng tròn quanh nút cho biết lực, giữ càng lâu càng cao sâu. <b>BỎ NHỎ:</b> thả cầu gần lưới. <b>SMASH:</b> khi cầu ở cao, đang nhảy thì thành JUMP SMASH.</p>
 <p>Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.</p>
 <button class="small back">← Quay lại</button>
 </div>
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15m'
+const BUILD='2026-12-15n'
 const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -159,7 +159,10 @@ const I18N=[
 ['NGƯỜI 2:  ← → chạy · ↑ nhảy · ↓ lăn · K hất · L đập','PLAYER 2:  ← → run · ↑ jump · ↓ dive · K clear · L smash'],
 ['Người 1: A D chạy, W nhảy, S lăn, B hất (chạm nhẹ là bỏ nhỏ), V đập. Người 2: phím mũi tên để chạy, nhảy, lăn, K hất, L đập. Trước trận mỗi người chọn đồ và vợt.','Player 1: A D run, W jump, S dive, B clear (tap for a drop), V smash. Player 2: arrow keys to run, jump and dive, K clear, L smash. Each player picks an outfit and racket before the match.'],
 ['kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.','drag left/right to run, up to jump, up and backwards to jump back, down to dive for the shuttle.'],
-['chạm nhẹ là BỎ NHỎ, giữ rồi thả để hất, giữ càng lâu càng cao sâu. Bỏ nhỏ thả cầu gần lưới.','a light tap is a DROP SHOT, hold and release to clear, the longer you hold the higher and deeper. A drop lands near the net.'],
+['giữ rồi thả để hất, vòng tròn quanh nút cho biết lực, giữ càng lâu càng cao sâu.','hold and release to clear; the ring around the button shows the power, the longer you hold the higher and deeper.'],
+['thả cầu gần lưới.','drops the shuttle just over the net.'],
+['Giữ HẤT CẦU để giao cao sâu, BỎ NHỎ để giao ngắn','Hold CLEAR for a high deep serve, DROP for a short serve'],
+['MAX! CAO SÂU','MAX! HIGH & DEEP'],
 ['khi cầu ở cao, đang nhảy thì thành JUMP SMASH.','when the shuttle is high; in the air it becomes a JUMP SMASH.'],
 ['Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.','First to 11 points (2 clear) wins.'],
 ['Một người tạo phòng rồi gửi mã 4 số cho người kia.','One player creates a room and sends the 4-digit code to the other.'],
@@ -411,7 +414,8 @@ const keys={};
 const joy={id:null,cx:0,cy:0,x:0,y:0,up:false,dn:false};const JR=82;
 let slashes=[];
 const ABTN=[{id:'smash',label:'SMASH',r:74,col:'#ff5a3c',pos:()=>({x:W-118,y:H-112})},
-            {id:'hit',label:'HẤT CẦU',r:66,col:'#22b07d',pos:()=>({x:W-282,y:H-200})}]; // light tap on HẤT CẦU = drop shot
+            {id:'hit',label:'HẤT CẦU',r:62,col:'#22b07d',pos:()=>({x:W-276,y:H-205})},
+            {id:'drop',label:'BỎ NHỎ',r:52,col:'#c9a227',pos:()=>({x:W-420,y:H-60})}];
 const abDown={};
 const joyHome=()=>({x:150,y:H-112});
 function toLogical(e){return {x:(e.clientX-ox)/scale,y:(e.clientY-oy)/scale}}
@@ -442,7 +446,7 @@ function press(id,pw){
 const CHARGE_T=0.6;let charge=null,outPow=0.85;
 function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait'||charge)return;charge={src,t:0}}
 const TAP_DROP=0.15; // a light tap on HẤT CẦU (shorter than this) plays a drop shot instead
-function chargeEnd(src){if(!charge||charge.src!==src)return;const t=charge.t,pw=Math.min(1,t/chargeT());charge=null;if(t<TAP_DROP)press('drop');else press('hit',pw)}
+function chargeEnd(src){if(!charge||charge.src!==src)return;const t=charge.t,pw=Math.min(1,t/chargeT());charge=null;if(t<TAP_DROP&&local2())press('drop');else press('hit',pw)}
 function act(pl,id,mv,pw){
   if(state==='over'){if(rb&&pl===P&&id==='hit')newGame();return}
   if(id==='jump')jump(pl,false,mv);
@@ -1193,9 +1197,15 @@ function drawControls(){
   for(const b of ABTN){const q=b.pos(),dn=downs.includes(b.id)||(b.id==='hit'&&!!charge),[c1,c2]=BTN_COL[b.id];
     const r=dn?b.r*0.93:b.r;
     if(b.id==='hit'&&charge){const k=Math.min(1,charge.t/chargeT()),cc=k<0.35?'#7fe0ff':k<0.8?'#3ee08a':'#ffd23a';
-      ctx.save();ctx.lineWidth=6;ctx.lineCap='round';ctx.strokeStyle='rgba(0,0,0,0.3)';ctx.beginPath();ctx.arc(q.x,q.y,b.r+13,0,7);ctx.stroke();
-      ctx.strokeStyle=cc;ctx.beginPath();ctx.arc(q.x,q.y,b.r+13,-Math.PI/2,-Math.PI/2+k*Math.PI*2);ctx.stroke();ctx.restore();
-      txt(k<0.35?'THẤP':k<0.8?'VỪA':'CAO SÂU',q.x,q.y-b.r-32,22,cc)}
+      // power ring around the button: fills while held, ticks show where a push becomes a clear and a deep clear
+      const R0=b.r+16,A0=-Math.PI/2,full=k>=1,pulse=full?0.7+0.3*Math.sin(performance.now()/55):1;
+      ctx.save();ctx.lineCap='butt';ctx.lineWidth=14;ctx.strokeStyle='rgba(10,5,30,0.55)';ctx.beginPath();ctx.arc(q.x,q.y,R0,0,7);ctx.stroke();
+      [[0,0.35,'#7fe0ff'],[0.35,0.8,'#3ee08a'],[0.8,1,'#ffd23a']].forEach(([a,e,c])=>{ctx.globalAlpha=0.22;ctx.strokeStyle=c;ctx.beginPath();ctx.arc(q.x,q.y,R0,A0+a*Math.PI*2,A0+e*Math.PI*2);ctx.stroke()});
+      ctx.globalAlpha=pulse;ctx.lineCap='round';ctx.lineWidth=12;ctx.strokeStyle=cc;ctx.shadowColor=cc;ctx.shadowBlur=full?22:12;ctx.beginPath();ctx.arc(q.x,q.y,R0,A0,A0+Math.max(0.02,k)*Math.PI*2);ctx.stroke();
+      ctx.shadowBlur=0;ctx.globalAlpha=1;ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.lineCap='butt';
+      for(const m of [0.35,0.8]){const a=A0+m*Math.PI*2;ctx.beginPath();ctx.moveTo(q.x+Math.cos(a)*(R0-9),q.y+Math.sin(a)*(R0-9));ctx.lineTo(q.x+Math.cos(a)*(R0+9),q.y+Math.sin(a)*(R0+9));ctx.stroke()}
+      ctx.restore();
+      txt(full?'MAX! CAO SÂU':k<0.35?'THẤP':k<0.8?'VỪA':'CAO SÂU',q.x,q.y-R0-18,26,cc)}
         glassDisc(q.x,q.y,r,c1,c2,dn);
     btnIcon(b.id,q.x,q.y-r*0.14,r*(b.id==='smash'?0.85:0.8),c1);
     ctx.save();ctx.font=`700 ${Math.round(r*0.23)}px "Baloo 2",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
@@ -1213,7 +1223,7 @@ function draw(){
   drawBG();
   if(landMark&&state==='play'&&landMark.side===mePl().side){const x=sx(landMark.x);ctx.strokeStyle='rgba(255,255,255,0.55)';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(x,GY+10,18,5,0,0,7);ctx.stroke()}
   drawNet();drawPlayer(C);drawPlayer(P);if(stOn()&&state!=='menu'){drawStam(C);drawStam(P)}
-  if(state==='play'||state==='serve'){if(charge)drawPower(mePl(),charge.t);if(charge2&&local2())drawPower(C,charge2.t)}if(state!=='menu')drawShuttle();
+  if((state==='play'||state==='serve')&&local2()){if(charge)drawPower(P,charge.t);if(charge2)drawPower(C,charge2.t)}if(state!=='menu')drawShuttle();
   for(const p of parts){ctx.globalAlpha=1-p.t/0.7;ctx.fillStyle=p.col;ctx.fillRect(sx(p.x)-2,sy(p.y)-2,4,4)}ctx.globalAlpha=1;
   for(const p of pops){const a=Math.min(1,(1.1-p.t)*3);ctx.globalAlpha=a;txt(p.text,sx(p.x),sy(p.y)-p.t*40,p.text.length>8?44:38,p.col)}ctx.globalAlpha=1;
   if(state==='intro'){drawIntro();return}
@@ -1224,7 +1234,7 @@ function draw(){
   txt(nm[0],W/2-100,58,nm[0].length>4?20:24,'#7fb2ff');txt(nm[1],W/2+100,58,nm[1].length>4?20:24,'#ff8a96');
   txt(score.p+' - '+score.c,W/2,64,46,'#fff');
   if(local2()&&state==='serve')txt(server==='p'?'Người 1 giao: giữ B để giao cao, chạm nhẹ B để giao ngắn':'Người 2 giao: giữ K để giao cao, chạm nhẹ K để giao ngắn',W/2,142,28,'#ffe14d');
-  else if(state==='serve'&&server===mePl().side)txt('Giữ HẤT CẦU để giao cao sâu, chạm nhẹ để giao ngắn',W/2,142,30,'#ffe14d');
+  else if(state==='serve'&&server===mePl().side)txt('Giữ HẤT CẦU để giao cao sâu, BỎ NHỎ để giao ngắn',W/2,142,30,'#ffe14d');
   const mine=mePl().side,opp=mode==='cpu'?'Máy':'Bạn bè';
   if(local2()&&(state==='point'||state==='over')&&msg){txt(msg.text,W/2,250,58,'#ffe14d');txt((msg.w==='p'?'Người 1':'Người 2')+' ghi điểm',W/2,300,32,'#fff')}
   else if((state==='point'||state==='over')&&msg){const good=msg.w===mine;txt(msg.text,W/2,250,58,good?'#5cffb0':'#ff7a6a');txt(good?'Bạn ghi điểm!':opp+' ghi điểm',W/2,300,32,'#fff')}
