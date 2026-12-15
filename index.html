@@ -103,10 +103,10 @@ canvas{display:block;width:100%;height:100%}
 <p>Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.</p>
 <button class="small back">← Quay lại</button>
 </div>
-<p id="st"></p>
+<p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15d'; // bump on every release: both phones must run the same build to play online
+const BUILD='2026-12-15e'; // bump on every release: both phones must run the same build to play online
 {
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const TS=1.1; // shuttle speed-up: same flight paths, played faster
@@ -327,6 +327,7 @@ const roomP=(window.claude&&window.claude.use)?window.claude.use('room').catch((
 const $=id=>document.getElementById(id),menuEl=$('menu'),stEl=$('st');
 function showMenu(v){menuEl.classList.toggle('hide',!v)}
 function status(t){stEl.textContent=t}
+try{document.getElementById('ver').textContent='Phiên bản '+BUILD}catch(e){}
 // a phone that still has an older cached copy reloads itself, so both friends end up on the same build
 if(location.protocol.startsWith('http')&&!/claude|anthropic/.test(location.hostname))
   fetch(location.pathname+'?nc='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const BUILD='([^']+)'/);
@@ -405,15 +406,15 @@ async function peerRoom(role,code){
   if(!ok)throw peerErr||{type:'offline'};
   if(role==='host'&&peerErr&&peerErr.type==='unavailable-id'&&!relay)throw peerErr;
   const send=o=>{if(direct())try{conn.send(o);return}catch(e){}if(relay)relay.pub(o)};
-  let lastTx=0;const tx=()=>{pend=null;lastTx=performance.now();send(mine)};
+  let lastTx=0;const tx=()=>{pend=null;lastTx=performance.now();send(mine)};const PGAP=()=>direct()?16:120;
   // keep telling the other side we are here (the relay has no memory), forget them after 10 s of silence
   const hb=setInterval(()=>{if(!direct()&&relay)relay.pub(mine);if(theirs&&!direct()&&performance.now()-theirsT>10000){theirs=null;emit()}},1500);
   let rT=0;
-  return {p2p:true,get via(){return direct()?'p2p':relay?'relay':'none'},
-    presence:async p=>{Object.assign(mine,p);if(pend)return;const w=16-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
+  return {p2p:true,get relayOk(){return relay?relay.ok:null},get via(){return direct()?'p2p':relay?'relay':'none'},
+    presence:async p=>{Object.assign(mine,p);if(pend)return;const w=PGAP()-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
     onPeers:h=>{hs.push(h);setTimeout(emit,0);return()=>{}},
     // relay: at most ~30 messages a second (each one repeats the unconfirmed inputs, so nothing is lost)
-    send:m=>{if(direct()){try{conn.send({__m:m})}catch(e){}return}if(!relay)return;const t=performance.now();if(t-rT<30&&!m.sy)return;rT=t;relay.pub({__m:m})},
+    send:m=>{if(direct()){try{conn.send({__m:m})}catch(e){}return}if(!relay)return;const t=performance.now();if(t-rT<45&&!m.sy)return;rT=t;relay.pub({__m:m})},
     onMsg:h=>mh.push(h),
     leave:async()=>{clearInterval(hb);try{relay&&relay.pub({__bye:1})}catch(e){}setTimeout(()=>{try{relay&&relay.end()}catch(e){}},200);try{peer&&peer.destroy()}catch(e){}}};
 }
@@ -1026,6 +1027,7 @@ function draw(){
     txt(win?'BẠN THẮNG!':opp.toUpperCase()+' THẮNG',W/2,260,90,win?'#5cffb0':'#ff7a6a');txt(score.p+' - '+score.c,W/2,340,56);txt(isGuest()?'Chờ chủ phòng bấm chơi lại':'Chạm để chơi lại',W/2,420,34,'#ffe14d')
     if(win&&mode==='cpu'&&LV==='imp')txt('BẠN ĐÃ HẠ GỤC IMPOSSIBLE!',W/2,180,44,'#ffe14d')}
   if(state==='wait'){ctx.fillStyle='rgba(15,10,35,0.75)';ctx.fillRect(0,0,W,H);
+    if(net&&net.room){const v=net.room.via;txt('Bản '+BUILD.slice(-3)+'  ·  '+(v==='p2p'?'nối thẳng':v==='relay'?'qua máy chủ':v==='none'?'mất mạng':'')+(net.room.relayOk===false?'  ·  máy chủ dự phòng lỗi':''),W/2,H-30,22,'#9d93c9')}
     if(net&&net.role==='host'){txt('MÃ PHÒNG',W/2,230,40,'#d9d2ff');txt(net.code,W/2,330,120,'#ffe14d');txt('Gửi mã này cho bạn. Bạn mở game, nhập mã và bấm Vào phòng.',W/2,410,30,'#fff');txt('Đang chờ bạn vào...',W/2,460,30,'#5cffb0');
       if(net.mismatch)txt('Hai máy đang khác phiên bản game. Cả hai tải lại trang rồi thử lại nhé.',W/2,510,26,'#ffb3a8');
       else if(performance.now()-net.t0>30000)txt(net.room.p2p?'Giữ màn hình này mở. Nếu bạn ấy vẫn chưa vào được, cả hai tải lại trang và thử Wi-Fi khác.':'Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.',W/2,510,24,'#ffb3a8')}
@@ -1211,9 +1213,9 @@ document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)
 function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;if(charge)charge.t+=dt;
   const pt=portrait();rotEl.classList.toggle('on',pt);
   if(pt&&!rb){if(charge)charge=null;draw();requestAnimationFrame(loop);
-    if(net&&net.role==='host'&&now-net.lastSend>200){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}return} // paused while upright
+    if(net&&net.role==='host'&&!(net.room&&net.room.p2p)&&now-net.lastSend>200){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}return} // paused while upright
   if(state==='intro')updIntro(dt);else if(rb)rbFrame(dt);else if(isGuest())guestUpdate(dt);else if(state!=='menu'&&state!=='over'&&state!=='wait')update(dt);else updCam(dt);
-  if(net&&!rb&&net.role==='host'&&now-net.lastSend>(net.room&&net.room.p2p?30:45)){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
+  if(net&&!rb&&net.role==='host'&&!(net.room&&net.room.p2p)&&now-net.lastSend>45){net.lastSend=now;net.room.presence({role:'host',g:snap()}).catch(()=>{})}
   if(lk.on){lk.t+=dt;drawFigure($('lkPrev'),lk.sel.o,lk.sel.r,lk.t,false)}
   draw();requestAnimationFrame(loop)}
 introReset();
