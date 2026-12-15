@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Cầu Lông Bay</title>
+<title>Flying Badminton</title>
 <meta name="claude:search" content="Cầu Lông Bay is a 2D side-view badminton game for phones, in Vietnamese. Move left and right, jump, jump backward, lift the shuttle with a clear or hit a smash and jump smash against a computer opponent, or online against a friend using a 4-digit room code. First to 11 points wins.">
 <meta name="theme-color" content="#1b1530">
 <meta name="mobile-web-app-capable" content="yes">
@@ -30,6 +30,7 @@ canvas{display:block;width:100%;height:100%}
 .view.hide{display:none}
 #menu button.big{width:min(340px,80vw);font-size:22px;min-height:56px;margin:6px 0}
 #menu button.small{background:rgba(255,255,255,0.12);font-size:16px;min-height:40px;padding:6px 16px;margin-top:8px}
+#menu #bLang{position:fixed;top:12px;left:12px;height:44px;padding:0 14px;margin:0;border-radius:22px;background:rgba(255,255,255,0.14);font-size:15px;width:auto;min-width:0}
 #menu button.corner{position:fixed;top:12px;right:12px;width:48px;height:48px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,0.12);font-size:22px}
 #menu p.lead{margin-bottom:6px}#menu p.or{margin-top:10px;font-size:14px;opacity:0.8}
 #menu b{color:#fff}
@@ -134,7 +135,132 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15i'; // bump on every release: both phones must run the same build to play online
+const BUILD='2026-12-15k'; // bump on every release: both phones must run the same build to play online
+// ---------- language: Tiếng Việt / English ----------
+// Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
+// goes through T(), which swaps the Vietnamese phrases below for English ones (longest phrase first).
+const I18N=[
+['BẠN ĐÃ HẠ GỤC IMPOSSIBLE!','YOU BEAT IMPOSSIBLE!'],
+['Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.','Your friend must be invited by email with the Share button and be signed in to Claude.'],
+['Giữ màn hình này mở. Nếu bạn ấy vẫn chưa vào được, cả hai tải lại trang và thử Wi-Fi khác.','Keep this screen open. If your friend still can\'t join, both reload the page and try another Wi-Fi.'],
+['Gửi mã này cho bạn. Bạn mở game, nhập mã và bấm Vào phòng.','Send this code to your friend. They open the game, enter it and tap Join.'],
+['Hai máy đang khác phiên bản game. Cả hai tải lại trang rồi thử lại nhé.','The two devices run different game versions. Both reload the page and try again.'],
+['Không kết nối online được. Nếu đang mở trong Claude: cần đăng nhập và được chủ game mời bằng email. Hoặc mở bản game trên trang web riêng.','Could not go online. Inside Claude you must be signed in and invited by email, or open the game on its own website.'],
+['Mã phòng này đang có người dùng, bấm Tạo phòng lại nhé.','This room code is taken, tap Create room again.'],
+['iPhone: bấm nút Chia sẻ của Safari rồi chọn "Thêm vào MH chính", mở game từ biểu tượng đó sẽ được toàn màn hình.','iPhone: tap Safari\'s Share button, choose "Add to Home Screen" and open the game from that icon for full screen.'],
+['Kiểm tra lại mã, chủ phòng phải đang mở màn hình mã phòng.','Check the code, the host must keep the room code screen open.'],
+['Người 1 giao: giữ B để giao cao, chạm nhẹ B để giao ngắn','Player 1 serves: hold B for a high serve, tap B for a short one'],
+['Người 2 giao: giữ K để giao cao, chạm nhẹ K để giao ngắn','Player 2 serves: hold K for a high serve, tap K for a short one'],
+['Giữ HẤT CẦU để giao cao sâu, chạm nhẹ để giao ngắn','Hold CLEAR for a high deep serve, tap for a short serve'],
+['NGƯỜI 1:  A D chạy · W nhảy · S lăn · B hất (chạm nhẹ = bỏ nhỏ) · V đập','PLAYER 1:  A D run · W jump · S dive · B clear (tap = drop) · V smash'],
+['NGƯỜI 2:  ← → chạy · ↑ nhảy · ↓ lăn · K hất · L đập','PLAYER 2:  ← → run · ↑ jump · ↓ dive · K clear · L smash'],
+['Người 1: A D chạy, W nhảy, S lăn, B hất (chạm nhẹ là bỏ nhỏ), V đập. Người 2: phím mũi tên để chạy, nhảy, lăn, K hất, L đập. Trước trận mỗi người chọn đồ và vợt.','Player 1: A D run, W jump, S dive, B clear (tap for a drop), V smash. Player 2: arrow keys to run, jump and dive, K clear, L smash. Each player picks an outfit and racket before the match.'],
+['kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.','drag left/right to run, up to jump, up and backwards to jump back, down to dive for the shuttle.'],
+['chạm nhẹ là BỎ NHỎ, giữ rồi thả để hất, giữ càng lâu càng cao sâu. Bỏ nhỏ thả cầu gần lưới.','a light tap is a DROP SHOT, hold and release to clear, the longer you hold the higher and deeper. A drop lands near the net.'],
+['khi cầu ở cao, đang nhảy thì thành JUMP SMASH.','when the shuttle is high; in the air it becomes a JUMP SMASH.'],
+['Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.','First to 11 points (2 clear) wins.'],
+['Một người tạo phòng rồi gửi mã 4 số cho người kia.','One player creates a room and sends the 4-digit code to the other.'],
+['Nếu màn hình không xoay, hãy tắt khóa xoay màn hình của điện thoại.','If the screen does not rotate, turn off your phone\'s rotation lock.'],
+['Xoay ngang điện thoại để chơi','Turn your phone sideways to play'],
+['Mới chơi, máy chậm và hay đánh hỏng','For beginners: slow and makes mistakes'],
+['Máy nhanh, smash mạnh, có bỏ nhỏ','Fast, smashes hard, plays drop shots'],
+['Siêu khó, gần như không mắc lỗi','Super hard, almost never misses'],
+['A D đổi đồ · W S đổi vợt · B sẵn sàng','A D outfit · W S racket · B ready'],
+['← → đổi đồ · ↑ ↓ đổi vợt · K sẵn sàng','← → outfit · ↑ ↓ racket · K ready'],
+['Đã thấy phòng, đang nối máy...','Room found, connecting...'],
+['Bấm ☰ góc trái để quay lại.','Tap ☰ top left to go back.'],
+['JUMP SMASH  •  ĐẤU MÁY  •  ONLINE VỚI BẠN BÈ','JUMP SMASH  •  VS CPU  •  ONLINE WITH FRIENDS'],
+['Bỏ nhỏ sát lưới hơn, nạp lực nhanh hơn','Drops land closer to the net, charges faster'],
+['Bỏ nhỏ xa lưới hơn, nạp lực chậm hơn','Drops land farther from the net, charges slower'],
+['Cây vợt đầu tiên. Cân bằng, dễ đánh.','Your first racket. Balanced and easy.'],
+['Kiểm soát tuyệt vời, bỏ nhỏ sát lưới, nạp lực nhanh.','Superb control, tight drops, fast charge.'],
+['Mát tay, kiểm soát tốt và khá nhanh.','Smooth feel, good control and quite fast.'],
+['Mạnh mà vẫn dễ kiểm soát.','Powerful yet easy to control.'],
+['Phản xạ nhanh như chớp, với cầu rộng.','Lightning reflexes, wide reach.'],
+['Siêu nhẹ, với cầu xa hơn, đỡ smash dễ hơn.','Ultra light, longer reach, easier smash defence.'],
+['Smash cực mạnh, nhưng bỏ nhỏ khó sát lưới.','Huge smash, but hard to drop tight.'],
+['Vợt huyền thoại mạ vàng. Mạnh và chuẩn.','Legendary gold racket. Strong and precise.'],
+['Vợt thi đấu, đều tay mọi mặt.','Tournament racket, solid all round.'],
+['Đập lửa, smash rất mạnh.','Fire smash, very powerful.'],
+['MỆT! đứng nghỉ để hồi','TIRED! stand still to recover'],
+['Chờ chủ phòng bấm chơi lại','Waiting for the host to restart'],
+['Chạm để chơi lại','Tap to play again'],
+['CHẠM ĐỂ BẮT ĐẦU','TAP TO START'],
+['Đang chờ bạn vào...','Waiting for your friend...'],
+['Đang kết nối...','Connecting...'],
+['Đang vào phòng','Joining room'],
+['Chưa thấy phòng','Room not found'],
+['máy chủ dự phòng lỗi','backup server error'],
+['Nhập đủ mã 4 số nhé.','Enter the full 4-digit code.'],
+['hoặc nhập mã phòng của bạn','or enter your friend\'s room code'],
+['2 người 1 máy (bàn phím):','2 players, 1 computer (keyboard):'],
+['🎮 2 người 1 máy','🎮 2 players, 1 PC'],
+['👥 Chơi với bạn (online)','👥 Play a friend (online)'],
+['▶ Đấu với máy','▶ Play vs CPU'],
+['❓ Cách chơi','❓ How to play'],
+['Chọn độ khó','Choose difficulty'],
+['Tạo phòng mới','Create room'],
+['Vào phòng','Join'],
+['← Quay lại','← Back'],
+['BẮT ĐẦU ▶','START ▶'],
+['✓ ĐÃ SẴN SÀNG','✓ READY'],
+['SẴN SÀNG','READY'],
+['Cần tròn bên trái:','Left stick:'],
+['Bạn đã thắng','You won'],
+['lần! (thử','times! (tried'],
+['lần, chưa thắng','times, no win yet'],
+['Đã thử','Tried'],
+[' lần)',' times)'],
+['Chỉ số cân bằng','Balanced stats'],
+['Tầm với','Reach'],
+['Phiên bản','Version'],
+['Thể lực','Stamina'],
+['Xong ✓','Done ✓'],
+['👕 Trang phục','👕 Outfits'],
+['👕 Tủ đồ','👕 Locker'],
+['🏸 Vợt','🏸 Rackets'],
+['Vợt:','Racket:'],
+['Sức mạnh','Power'],['Kiểm soát','Control'],['Tốc độ','Speed'],
+['nối thẳng','direct link'],['qua máy chủ','via server'],['mất mạng','offline'],
+['Bản ','Build '],
+['Màn chơi cầu lông 2D','2D badminton game'],['Toàn màn hình','Full screen'],['Mã phòng','Room code'],
+['CẦU LÔNG BAY','FLYING BADMINTON'],['Cầu Lông Bay','Flying Badminton'],['CẦU LÔNG','BADMINTON'],
+['BẠN THẮNG!','YOU WIN!'],['Bạn ghi điểm!','Your point!'],['ghi điểm','scores'],['Bạn bè','Friend'],
+['BẠN BÈ','FRIEND'],['BẠN','YOU'],['MÁY','CPU'],['Máy','CPU'],['THẮNG!','WINS!'],[' THẮNG',' WINS'],
+['MÃ PHÒNG','ROOM CODE'],['Bạn là bên XANH','You are BLUE'],['Bạn là bên ĐỎ','You are RED'],
+['NGƯỜI 1','PLAYER 1'],['NGƯỜI 2','PLAYER 2'],['Người 1','Player 1'],['Người 2','Player 2'],
+['CẦU RƠI TRONG SÂN','IN!'],['RA NGOÀI','OUT!'],['CHẠM LƯỚI','NET!'],['CHẶN LƯỚI','NET BLOCK'],['CỨU CẦU!','SAVE!'],
+['JUMP SMASH TỚI!!','FORWARD JUMP SMASH!!'],['SMASH LÙI','BACK SMASH'],['ĐẬP NON','WEAK SMASH'],['HẾT SỨC...','EXHAUSTED...'],
+['GIAO CAO SÂU','HIGH DEEP SERVE'],['GIAO NGẮN','SHORT SERVE'],['GIAO THẤP','LOW SERVE'],['GIAO CẦU','SERVE'],['GIAO','SERVE'],
+['HẤT CAO SÂU!','HIGH DEEP CLEAR!'],['CAO SÂU!','HIGH & DEEP!'],['CAO SÂU','HIGH & DEEP'],['HẤT CẦU','CLEAR'],['ĐẨY CẦU','PUSH'],
+['BỎ NHỎ','DROP'],['HẤT','CLEAR'],['TẠT','DRIVE'],['NHẢY','JUMP'],['LĂN','DIVE'],['THẤP','LOW'],['VỪA','MID'],['BẬT','ON'],['TẮT','OFF'],
+// outfits
+['Xanh Cổ Điển','Classic Blue'],['Đỏ Rực','Blazing Red'],['Học Sinh','Schoolkid'],['Bóng Tối','Shadow'],['Chanh Tươi','Fresh Lime'],
+['Hoàng Hôn','Sunset'],['Đại Dương','Ocean'],['Hồng Phấn','Pink Blush'],['Tím Mộng','Dream Purple'],['Hoàng Gia','Royal'],
+['Rừng Xanh','Forest'],['Tuyết Trắng','Snow White'],['Chiến Binh','Warrior'],['Ninja','Ninja'],['Đường Phố','Street'],
+['Kẹo Ngọt','Candy'],['Thể Thao Pro','Sport Pro'],['Huyền Thoại','Legend'],['Lửa Đỏ','Red Fire'],['Ngân Hà','Galaxy'],
+// rackets
+['Tập Sự','Rookie'],['Lôi Thần','Thunder God'],['Lưỡi Gió','Wind Blade'],['Ngọc Bích','Jade'],['Hỏa Long','Fire Dragon'],
+['Băng Tinh','Ice Crystal'],['Bóng Đêm','Nightfall'],['Cân Bằng Pro','Balance Pro'],['Tia Chớp','Lightning'],['Hoàng Kim','Golden'],
+].sort((a,b)=>b[0].length-a[0].length);
+let LANG='en'; // Phong: the game is English only
+const VI_CH=/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
+const T_CACHE=new Map();
+const I18N_EXACT={'CẦU LÔNG':'FLYING','BAY':'BADMINTON','Xong ✓':'Done ✓'};
+function T(s){if(LANG!=='en'||typeof s!=='string'||!s)return s;let r=T_CACHE.get(s);if(r!==undefined)return r;
+  if(I18N_EXACT[s]){T_CACHE.set(s,I18N_EXACT[s]);return I18N_EXACT[s]}
+  r=s;if(VI_CH.test(s))for(const [a,b] of I18N)if(r.includes(a))r=r.split(a).join(b);if(T_CACHE.size>3000)T_CACHE.clear();T_CACHE.set(s,r);return r}
+// every canvas (game, locker previews) draws its words through T()
+{const P2=CanvasRenderingContext2D.prototype,f=P2.fillText,st=P2.strokeText;const mt=P2.measureText;P2.measureText=function(t){return mt.call(this,T(String(t)))};P2.fillText=function(t,...a){return f.call(this,T(String(t)),...a)};P2.strokeText=function(t,...a){return st.call(this,T(String(t)),...a)}}
+// menus: translate text nodes and a few attributes, also ones added later
+const I18N_ORIG=new WeakMap();
+function trNode(n){const v=n.nodeValue;if(!v||!v.trim())return;let r=I18N_ORIG.get(n);if(!r||v!==r.t)r={o:v};r.t=T(r.o);I18N_ORIG.set(n,r);if(v!==r.t)n.nodeValue=r.t}
+function trTree(root){if(root.nodeType===3){trNode(root);return}if(root.nodeType!==1||root.tagName==='SCRIPT'||root.tagName==='STYLE')return;
+  for(const a of ['placeholder','aria-label','title']){const v=root.getAttribute&&root.getAttribute(a);if(v!=null){const k='data-i18n-'+a;if(!root.hasAttribute(k))root.setAttribute(k,v);root.setAttribute(a,T(root.getAttribute(k)))}}
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentNode&&/^(SCRIPT|STYLE)$/.test(n.parentNode.tagName)?2:1});let n;while(n=w.nextNode())trNode(n)}
+function applyLang(){document.documentElement.lang=LANG;T_CACHE.clear();trTree(document.body);if(!document.__i18nTitle)document.__i18nTitle=document.title;document.title=T(document.__i18nTitle);
+  const b=document.getElementById('bLang');if(b)b.textContent=LANG==='en'?'🌐 Tiếng Việt':'🌐 English'}
+new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(trTree)}}).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
 {
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const TS=1.1; // shuttle speed-up: same flight paths, played faster
@@ -1158,7 +1284,7 @@ function drawIntro(){
   ctx.textAlign='center';ctx.textBaseline='alphabetic';
   ctx.lineJoin='round';
   ctx.font='800 112px "Baloo 2",sans-serif';const w1=ctx.measureText('CẦU LÔNG').width;
-  ctx.font='800 132px "Baloo 2",sans-serif';const w2=ctx.measureText('BAY').width,gap=30,x0=-(w1+gap+w2)/2;
+  ctx.font='800 132px "Baloo 2",sans-serif';const w2=ctx.measureText('BAY').width,gap=30,x0=-(w1+gap+w2)/2;{const fit=Math.min(1,W*0.88/(sc*(w1+gap+w2)));if(fit<1)ctx.scale(fit,fit)} // the English title is longer
   ctx.textAlign='left';ctx.font='800 112px "Baloo 2",sans-serif';
   ctx.lineWidth=22;ctx.strokeStyle='#120a30';ctx.strokeText('CẦU LÔNG',x0,0);
   const wg=ctx.createLinearGradient(0,-90,0,0);wg.addColorStop(0,'#ffffff');wg.addColorStop(1,'#bcd3ff');ctx.fillStyle=wg;ctx.fillText('CẦU LÔNG',x0,0);
@@ -1304,6 +1430,7 @@ function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;if(charge)c
   draw();requestAnimationFrame(loop)}
 introReset();
 window.__drawFig=drawFigure;window.__game={openLocker,OUTFITS,RACKETS,get rb(){return rb},RB_SNAP,endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
+applyLang();
 requestAnimationFrame(loop);
 }
 </script>
