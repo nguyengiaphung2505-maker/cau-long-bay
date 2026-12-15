@@ -146,7 +146,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15s'
+const BUILD='2026-12-15t'
 const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -585,6 +585,7 @@ $('pkStart').onclick=pkStart;$('pkBack').onclick=()=>{pick.on=false;$('pick').cl
 function pkKey(e){const P2A={left:'o-',right:'o+',jump:'r-',dive:'r+',hit:'go'};let m=e.code==='Enter'?[-1]:null;if(!m){const a=codeAct('p1',e.code);if(P2A[a])m=[0,P2A[a]]}if(!m){const a=codeAct('p2',e.code);if(P2A[a])m=[1,P2A[a]]}
   if(!m)return;e.preventDefault();if(m[0]<0){pkStart();return}pkDo(m[0],m[1])}
 $('bLocal').onclick=pkOpen;
+if(matchMedia('(hover:none) and (pointer:coarse)').matches){const b=$('bLocal');b.disabled=true;b.style.opacity=0.45;b.style.cursor='default';b.style.lineHeight='1.05';b.style.padding='6px 16px';$('bKeys').style.display='none';b.innerHTML='🎮 Local Co-op<br><span style="font-size:13px;font-weight:600">Needs a keyboard: play it on a computer</span>'} // phones have no keyboard for 2 players
 $('bCpu').onclick=()=>{menuView('vCpu');status('');impInfo()};
 function impInfo(){const a=store.get('impTries',0),w=store.get('impWins',0);$('impInfo').textContent=w?'Bạn đã thắng '+w+' lần! (thử '+a+' lần)':a?'Đã thử '+a+' lần, chưa thắng':'Siêu khó, gần như không mắc lỗi'}
 function stamUI(){document.querySelectorAll('#menu .stamT').forEach(b=>{b.textContent='⚡ Thể lực: '+(STAM?'BẬT':'TẮT');b.style.opacity=STAM?1:0.6})}
