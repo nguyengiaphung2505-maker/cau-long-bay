@@ -129,20 +129,28 @@ canvas{display:block;width:100%;height:100%}
 </div>
 <div id="vHelp" class="view hide">
 <p><b>Cần tròn bên trái:</b> kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
-<p><b>2 người 1 máy (bàn phím):</b> Người 1: A D chạy, W nhảy, S lăn, B hất (chạm nhẹ là bỏ nhỏ), V đập. Người 2: phím mũi tên để chạy, nhảy, lăn, K hất, L đập. Trước trận mỗi người chọn đồ và vợt.</p>
-<p><b>HẤT CẦU:</b> giữ rồi thả để hất, vòng tròn quanh nút cho biết lực, giữ càng lâu càng cao sâu. <b>BỎ NHỎ:</b> thả cầu gần lưới. <b>SMASH:</b> khi cầu ở cao, đang nhảy thì thành JUMP SMASH.</p>
+<p><b>2 người 1 máy (bàn phím):</b> Người 1: A D chạy, W nhảy, S lăn, B hất, C bỏ nhỏ, V đập. Người 2: phím mũi tên để chạy, nhảy, lăn, K hất, J bỏ nhỏ, L đập. Trước trận mỗi người chọn đồ và vợt.</p>
+<p><b>HẤT CẦU:</b> bấm là hất cầu cao về cuối sân đối thủ. <b>BỎ NHỎ:</b> thả cầu gần lưới. <b>SMASH:</b> khi cầu ở cao, đang nhảy thì thành JUMP SMASH.</p>
 <p>Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.</p>
 <button class="small back">← Quay lại</button>
 </div>
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15n'
+const BUILD='2026-12-15o'
 const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
 // goes through T(), which swaps the Vietnamese phrases below for English ones (longest phrase first).
 const I18N=[
+['Kiểm soát tuyệt vời, bỏ nhỏ rất sát lưới.','Superb control, very tight drop shots.'],['Bỏ nhỏ sát lưới hơn','Drops land closer to the net'],['Bỏ nhỏ xa lưới hơn','Drops land farther from the net'],
+['Người 1: A D chạy, W nhảy, S lăn, B hất, C bỏ nhỏ, V đập. Người 2: phím mũi tên để chạy, nhảy, lăn, K hất, J bỏ nhỏ, L đập. Trước trận mỗi người chọn đồ và vợt.','Player 1: A D run, W jump, S dive, B clear, C drop, V smash. Player 2: arrow keys to run, jump and dive, K clear, J drop, L smash. Each player picks an outfit and racket before the match.'],
+['NGƯỜI 1:  A D chạy · W nhảy · S lăn · B hất · C bỏ nhỏ · V đập','PLAYER 1:  A D run · W jump · S dive · B clear · C drop · V smash'],
+['NGƯỜI 2:  ← → chạy · ↑ nhảy · ↓ lăn · K hất · J bỏ nhỏ · L đập','PLAYER 2:  ← → run · ↑ jump · ↓ dive · K clear · J drop · L smash'],
+['Người 1 giao: B giao cao sâu, C giao ngắn','Player 1 serves: B for a high deep serve, C for a short one'],
+['Người 2 giao: K giao cao sâu, J giao ngắn','Player 2 serves: K for a high deep serve, J for a short one'],
+['HẤT CẦU giao cao sâu, BỎ NHỎ giao ngắn','CLEAR for a high deep serve, DROP for a short serve'],
+['bấm là hất cầu cao về cuối sân đối thủ.','sends the shuttle high to the back of the court.'],
 ['BẠN ĐÃ HẠ GỤC IMPOSSIBLE!','YOU BEAT IMPOSSIBLE!'],
 ['Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.','Your friend must be invited by email with the Share button and be signed in to Claude.'],
 ['Giữ màn hình này mở. Nếu bạn ấy vẫn chưa vào được, cả hai tải lại trang và thử Wi-Fi khác.','Keep this screen open. If your friend still can\'t join, both reload the page and try another Wi-Fi.'],
@@ -444,9 +452,9 @@ function press(id,pw){
 }
 // HẤT CẦU charges while held: release to hit. Longer hold = higher and deeper.
 const CHARGE_T=0.6;let charge=null,outPow=0.85;
-function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait'||charge)return;charge={src,t:0}}
+function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait')return;press('hit',1)} // Phong: no power aiming, CLEAR always goes high and deep
 const TAP_DROP=0.15; // a light tap on HẤT CẦU (shorter than this) plays a drop shot instead
-function chargeEnd(src){if(!charge||charge.src!==src)return;const t=charge.t,pw=Math.min(1,t/chargeT());charge=null;if(t<TAP_DROP&&local2())press('drop');else press('hit',pw)}
+function chargeEnd(src){return;if(!charge||charge.src!==src)return;const t=charge.t,pw=Math.min(1,t/chargeT());charge=null;if(t<TAP_DROP&&local2())press('drop');else press('hit',pw)}
 function act(pl,id,mv,pw){
   if(state==='over'){if(rb&&pl===P&&id==='hit')newGame();return}
   if(id==='jump')jump(pl,false,mv);
@@ -482,10 +490,10 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='intro'){end
 const up=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=0;joy.y=0;joy.up=false;joy.dn=false;if(isGuest())sendInput()}chargeEnd('p'+e.pointerId);delete abDown[e.pointerId]};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyUpdate(toLogical(e))});
-const P1K={KeyW:'jump',KeyS:'dive',KeyB:'hit',KeyV:'smash'},P2K={ArrowUp:'jump',ArrowDown:'dive',KeyK:'hit',Numpad1:'hit',KeyL:'smash',Numpad2:'smash'};
+const P1K={KeyW:'jump',KeyS:'dive',KeyB:'hit',KeyC:'drop',KeyV:'smash'},P2K={ArrowUp:'jump',ArrowDown:'dive',KeyK:'hit',Numpad1:'hit',KeyJ:'drop',Numpad3:'drop',KeyL:'smash',Numpad2:'smash'};
 function localKey(e){ // 2 players, 1 keyboard: P1 = WASD + B (hất) / V (đập), P2 = arrows + K (hất) / L (đập)
   let m=P1K[e.code],two=false;if(!m){m=P2K[e.code];two=!!m}if(!m)return;e.preventDefault();
-  if(two){if(m==='hit'){if(state==='over'){newGame();return}if(!charge2&&state!=='menu')charge2={src:e.code,t:0};return}
+  if(two){if(m==='hit'){if(state==='over'){newGame();return}pressP2('hit',1);return}
     if(m==='jump'&&keys.ArrowRight)m='jumpBack';pressP2(m);return}
   if(m==='hit'){chargeStart('k'+e.code);return}if(m==='jump'&&keys.KeyA)m='jumpBack';press(m)}
 addEventListener('keydown',e=>{if(e.repeat||e.target&&e.target.tagName==='INPUT')return;if(pick.on){pkKey(e);return}if(state==='intro'){endIntro();return}keys[e.code]=true;
@@ -886,7 +894,7 @@ const RACKETS=[
  {n:'Tập Sự',p:5,c:5,s:5,f:'#c8a165',st:'#ffffff',g:'#6b4a2b',a:'#6b4a2b',d:'Cây vợt đầu tiên. Cân bằng, dễ đánh.'},
  {n:'Lôi Thần',p:9,c:3,s:5,f:'#ffd23a',st:'#fff7c2',g:'#111111',a:'#111111',d:'Smash cực mạnh, nhưng bỏ nhỏ khó sát lưới.'},
  {n:'Lưỡi Gió',p:4,c:5,s:8,f:'#5eead4',st:'#ecfeff',g:'#134e4a',a:'#0f766e',d:'Siêu nhẹ, với cầu xa hơn, đỡ smash dễ hơn.'},
- {n:'Ngọc Bích',p:5,c:8,s:4,f:'#22c55e',st:'#dcfce7',g:'#14532d',a:'#bbf7d0',d:'Kiểm soát tuyệt vời, bỏ nhỏ sát lưới, nạp lực nhanh.'},
+ {n:'Ngọc Bích',p:5,c:8,s:4,f:'#22c55e',st:'#dcfce7',g:'#14532d',a:'#bbf7d0',d:'Kiểm soát tuyệt vời, bỏ nhỏ rất sát lưới.'},
  {n:'Hỏa Long',p:8,c:4,s:5,f:'#f97316',st:'#ffedd5',g:'#7c2d12',a:'#dc2626',d:'Đập lửa, smash rất mạnh.'},
  {n:'Băng Tinh',p:4,c:7,s:6,f:'#93c5fd',st:'#eff6ff',g:'#1e3a8a',a:'#e0f2fe',d:'Mát tay, kiểm soát tốt và khá nhanh.'},
  {n:'Bóng Đêm',p:7,c:5,s:5,f:'#6d28d9',st:'#c4b5fd',g:'#1e1b4b',a:'#a78bfa',d:'Mạnh mà vẫn dễ kiểm soát.'},
@@ -1233,8 +1241,8 @@ function draw(){
   const nm=mode==='cpu'?['BẠN','MÁY']:local2()?['NGƯỜI 1','NGƯỜI 2']:isGuest()?['BẠN BÈ','BẠN']:['BẠN','BẠN BÈ'];
   txt(nm[0],W/2-100,58,nm[0].length>4?20:24,'#7fb2ff');txt(nm[1],W/2+100,58,nm[1].length>4?20:24,'#ff8a96');
   txt(score.p+' - '+score.c,W/2,64,46,'#fff');
-  if(local2()&&state==='serve')txt(server==='p'?'Người 1 giao: giữ B để giao cao, chạm nhẹ B để giao ngắn':'Người 2 giao: giữ K để giao cao, chạm nhẹ K để giao ngắn',W/2,142,28,'#ffe14d');
-  else if(state==='serve'&&server===mePl().side)txt('Giữ HẤT CẦU để giao cao sâu, BỎ NHỎ để giao ngắn',W/2,142,30,'#ffe14d');
+  if(local2()&&state==='serve')txt(server==='p'?'Người 1 giao: B giao cao sâu, C giao ngắn':'Người 2 giao: K giao cao sâu, J giao ngắn',W/2,142,28,'#ffe14d');
+  else if(state==='serve'&&server===mePl().side)txt('HẤT CẦU giao cao sâu, BỎ NHỎ giao ngắn',W/2,142,30,'#ffe14d');
   const mine=mePl().side,opp=mode==='cpu'?'Máy':'Bạn bè';
   if(local2()&&(state==='point'||state==='over')&&msg){txt(msg.text,W/2,250,58,'#ffe14d');txt((msg.w==='p'?'Người 1':'Người 2')+' ghi điểm',W/2,300,32,'#fff')}
   else if((state==='point'||state==='over')&&msg){const good=msg.w===mine;txt(msg.text,W/2,250,58,good?'#5cffb0':'#ff7a6a');txt(good?'Bạn ghi điểm!':opp+' ghi điểm',W/2,300,32,'#fff')}
@@ -1249,7 +1257,7 @@ function draw(){
       else if(performance.now()-net.t0>30000)txt(net.room.p2p?'Giữ màn hình này mở. Nếu bạn ấy vẫn chưa vào được, cả hai tải lại trang và thử Wi-Fi khác.':'Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.',W/2,510,24,'#ffb3a8')}
     else if(net){txt('Đang vào phòng '+net.code+'...',W/2,300,46,'#ffe14d');if(net.mismatch){txt('Hai máy đang khác phiên bản game. Cả hai tải lại trang rồi thử lại nhé.',W/2,370,28,'#ffb3a8');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}
     else if(performance.now()-net.t0>8000){txt(!net.hostSeen?'Chưa thấy phòng '+net.code+'. Kiểm tra lại mã, chủ phòng phải đang mở màn hình mã phòng.':'Đã thấy phòng, đang nối máy...',W/2,370,28,'#fff');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}}}
-  if(state!=='menu'){if(state!=='wait'){if(local2()&&!touchDev){txt('NGƯỜI 1:  A D chạy · W nhảy · S lăn · B hất (chạm nhẹ = bỏ nhỏ) · V đập',W*0.25+20,H-22,19,'#bcd3ff');txt('NGƯỜI 2:  ← → chạy · ↑ nhảy · ↓ lăn · K hất · L đập',W*0.75,H-22,19,'#ffc2ca')}else drawControls()}
+  if(state!=='menu'&&!window.__hideUI){if(state!=='wait'){if(local2()&&!touchDev){txt('NGƯỜI 1:  A D chạy · W nhảy · S lăn · B hất · C bỏ nhỏ · V đập',W*0.25+20,H-22,19,'#bcd3ff');txt('NGƯỜI 2:  ← → chạy · ↑ nhảy · ↓ lăn · K hất · J bỏ nhỏ · L đập',W*0.75,H-22,19,'#ffc2ca')}else drawControls()}
     topBtn(MENU_BTN.x,MENU_BTN.y,26,()=>{ctx.beginPath();for(let i=-1;i<=1;i++){ctx.moveTo(MENU_BTN.x-11,MENU_BTN.y+i*8);ctx.lineTo(MENU_BTN.x+11,MENU_BTN.y+i*8)}ctx.stroke()});
     if(CG)topBtn(FS_BTN.x,FS_BTN.y,26,()=>{const fx=FS_BTN.x,fy=FS_BTN.y;ctx.beginPath();ctx.moveTo(fx-12,fy-5);ctx.lineTo(fx-6,fy-5);ctx.lineTo(fx+1,fy-11);ctx.lineTo(fx+1,fy+11);ctx.lineTo(fx-6,fy+5);ctx.lineTo(fx-12,fy+5);ctx.closePath();ctx.stroke();
       ctx.beginPath();if(MUTED||SDK_MUTE){ctx.moveTo(fx+6,fy-6);ctx.lineTo(fx+14,fy+6);ctx.moveTo(fx+14,fy-6);ctx.lineTo(fx+6,fy+6)}else{ctx.arc(fx+3,fy,8,-0.9,0.9);ctx.moveTo(fx+9,fy-11);ctx.arc(fx+3,fy,13,-0.95,0.95)}ctx.stroke()});
@@ -1411,7 +1419,7 @@ function lkStatsHtml(r){const R=RACKETS[r],bar=(n,v,c)=>`<div class="bar"><span>
 const KMH_K=350/(50.8*3.6*TS);function kmh(v){return Math.min(350,Math.round(v*3.6*TS*KMH_K))}
 function lkEffects(r){const R=RACKETS[r],out=[],kmh=Math.round((R.p-5)*1.2*3.6*TS*KMH_K);
   if(kmh)out.push('Smash '+(kmh>0?'+':'')+kmh+' km/h');
-  if(R.c!==5)out.push(R.c>5?'Bỏ nhỏ sát lưới hơn, nạp lực nhanh hơn':'Bỏ nhỏ xa lưới hơn, nạp lực chậm hơn');
+  if(R.c!==5)out.push(R.c>5?'Bỏ nhỏ sát lưới hơn':'Bỏ nhỏ xa lưới hơn');
   if(R.s!==5)out.push('Tầm với '+(R.s>5?'+':'')+Math.round((R.s-5)*3.5)+' cm');
   return out.length?out.join(' • '):'Chỉ số cân bằng'}
 function lkInfo(){if(lk.tab==='o'){$('lkName').textContent=OUTFITS[lk.sel.o].n;$('lkDesc').textContent='Vợt: '+RACKETS[lk.sel.r].n}
@@ -1446,7 +1454,7 @@ function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;if(charge)c
   if(pick.on){pick.t+=dt;document.querySelectorAll('#pick .pkCol canvas').forEach((c,i)=>drawFigure(c,pick.sel[i].o,pick.sel[i].r,pick.t+i*0.7,false))}
   draw();requestAnimationFrame(loop)}
 introReset();
-window.__drawFig=drawFigure;window.__game={openLocker,OUTFITS,RACKETS,get rb(){return rb},RB_SNAP,endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
+window.__drawFig=drawFigure;window.__game={draw,openLocker,OUTFITS,RACKETS,get rb(){return rb},RB_SNAP,endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
 if(CG){const b=$('bFs');if(b)b.style.display='none'}
 // iOS: wake the audio up again inside a tap after the page was in the background
 for(const ev of ['touchend','click','keydown'])addEventListener(ev,()=>{try{if(ac&&ac.state==='suspended')ac.resume()}catch(e){}},{passive:true});
