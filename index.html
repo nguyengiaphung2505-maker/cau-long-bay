@@ -106,6 +106,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p>
 </div></div>
 <script>
+const BUILD='2026-12-15b'; // bump on every release: both phones must run the same build to play online
 {
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const TS=1.1; // shuttle speed-up: same flight paths, played faster
@@ -326,6 +327,10 @@ const roomP=(window.claude&&window.claude.use)?window.claude.use('room').catch((
 const $=id=>document.getElementById(id),menuEl=$('menu'),stEl=$('st');
 function showMenu(v){menuEl.classList.toggle('hide',!v)}
 function status(t){stEl.textContent=t}
+// a phone that still has an older cached copy reloads itself, so both friends end up on the same build
+if(location.protocol.startsWith('http')&&!/claude|anthropic/.test(location.hostname))
+  fetch(location.pathname+'?nc='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const BUILD='([^']+)'/);
+    if(m&&m[1]!==BUILD){const k='clb_reload_'+m[1];if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,1);location.replace(location.pathname+'?v='+m[1])}}}).catch(()=>{});
 async function leaveNet(){const n=net;net=null;rb=null;mode='cpu';if(n){try{n.unsub&&n.unsub()}catch(e){}try{await n.room.leave()}catch(e){}}}
 function toMenu(){leaveNet();state='menu';showMenu(true);status('');menuView('vMain')}
 // full screen: real Fullscreen API where the browser allows it (Android/desktop), plus landscape lock;
@@ -352,22 +357,65 @@ document.querySelectorAll('#menu .lvb').forEach(b=>b.onclick=()=>{LV=b.dataset.l
 // Fallback when the page runs outside Claude (own website or a local file): direct peer-to-peer link with PeerJS.
 // It mimics the small part of the room API this game uses (presence + onPeers + leave).
 function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
+// Online room: direct WebRTC (PeerJS) when the two phones can reach each other,
+// otherwise a relay through a public MQTT broker (works on any 4G / school / company network).
+const RELAYS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+function relayConnect(code,role,onData){
+  return new Promise(async res=>{
+    try{if(!window.mqtt)await loadScript('https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js')}catch(e){res(null);return}
+    const urls=window.RELAY_URLS||RELAYS,me='clb1/'+code+'/'+role,them='clb1/'+code+'/'+(role==='host'?'guest':'host');
+    let done=false,left=urls.length;
+    urls.forEach(u=>{let c;try{c=window.mqtt.connect(u,{connectTimeout:8000,reconnectPeriod:2000,clean:true,clientId:'clb_'+Math.random().toString(36).slice(2,12)})}catch(e){if(--left===0&&!done)res(null);return}
+      const fail=()=>{if(!done&&--left===0)res(null)};let failed=false;
+      c.on('error',()=>{if(!failed&&!c.connected){failed=true;try{c.end(true)}catch(e){}fail()}});
+      setTimeout(()=>{if(!c.connected&&!failed&&!done){failed=true;try{c.end(true)}catch(e){}fail()}},9000);
+      c.on('connect',()=>{if(done){if(!c.__mine)try{c.end(true)}catch(e){}return}done=true;c.__mine=true;
+        c.subscribe(them,{qos:0});c.on('message',(t,p)=>{if(t!==them)return;try{onData(JSON.parse(p.toString()))}catch(e){}});
+        res({pub:o=>{try{c.publish(me,JSON.stringify(o),{qos:0})}catch(e){}},end:()=>{try{c.end(true)}catch(e){}},get ok(){return c.connected}})})});
+  });
+}
 async function peerRoom(role,code){
-  if(!window.Peer)await loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js');
-  const id='caulongbay-v1-'+code,opts=window.PEER_OPTS||{};
-  const peer=role==='host'?new window.Peer(id,opts):new window.Peer(opts);
-  await new Promise((ok,no)=>{peer.on('open',ok);peer.on('error',no);setTimeout(()=>no({type:'timeout'}),12000)});
-  let conn=null,theirs=null,mine={},pend=null;const hs=[],mh=[];
+  let conn=null,theirs=null,theirsT=0,mine={},pend=null,peer=null,relay=null,peerErr=null;const hs=[],mh=[];
+  const direct=()=>!!(conn&&conn.open);
   const emit=()=>{const arr=[{peer:'me',sameTab:true,isMe:true,kind:'viewer',presence:mine}];
-    if(conn&&theirs)arr.push({peer:'them',sameTab:false,isMe:false,kind:'viewer',presence:theirs});hs.forEach(h=>{try{h({peers:arr})}catch(e){}})};
-  const attach=c=>{conn=c;c.on('open',()=>{c.send(mine)});c.on('data',d=>{if(d&&typeof d==='object'){if(d.__m){for(const h of mh)try{h(d.__m)}catch(e){console.error(e)}return}theirs=d;emit()}});c.on('close',()=>{if(conn===c){conn=null;theirs=null;emit()}})};
-  if(role==='host')peer.on('connection',c=>{if(conn&&conn.open)conn.close();attach(c)});
-  else{const tryConn=()=>{if(!conn||!conn.open)attach(peer.connect(id,{serialization:'json'}))};tryConn();peer.on('error',e=>{if(e&&e.type==='peer-unavailable')setTimeout(tryConn,2500)})}
-  let lastTx=0;const tx=()=>{pend=null;lastTx=performance.now();if(conn&&conn.open)try{conn.send(mine)}catch(e){}};
-  return {p2p:true,presence:async p=>{Object.assign(mine,p);if(pend)return;const w=16-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
+    if(theirs)arr.push({peer:'them',sameTab:false,isMe:false,kind:'viewer',presence:theirs});hs.forEach(h=>{try{h({peers:arr})}catch(e){}})};
+  const got=d=>{if(!d||typeof d!=='object')return;if(d.__m){for(const h of mh)try{h(d.__m)}catch(e){console.error(e)}return}
+    if(d.__bye){theirs=null;emit();return}theirs=d;theirsT=performance.now();emit()};
+  // 1) relay (starts at once, also used to find each other)
+  const relayP=relayConnect(code,role,d=>{if(d.__m&&direct())return;got(d)}).then(r=>relay=r);
+  // 2) direct link
+  const peerP=(async()=>{
+    if(!window.Peer)await loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js');
+    const id='caulongbay-v1-'+code,opts=window.PEER_OPTS||{config:{iceServers:[
+      {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
+      {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}]}};
+    peer=role==='host'?new window.Peer(id,opts):new window.Peer(opts);
+    await new Promise((ok,no)=>{peer.on('open',ok);peer.on('error',no);setTimeout(()=>no({type:'timeout'}),12000)});
+    const attach=c=>{conn=c;c.on('open',()=>{c.send(mine)});c.on('data',got);c.on('close',()=>{if(conn===c)conn=null})};
+    const rec=()=>{if(!peer.destroyed&&peer.disconnected)try{peer.reconnect()}catch(e){}};
+    peer.on('disconnected',()=>setTimeout(rec,800));document.addEventListener('visibilitychange',()=>{if(!document.hidden)rec()});
+    peer.on('error',e=>{if(e&&/network|server-error|socket/.test(e.type||''))setTimeout(rec,1500)});
+    if(role==='host')peer.on('connection',c=>{if(conn&&conn.open)conn.close();attach(c)});
+    else{let cT=0;const tryConn=force=>{if(peer.destroyed||direct())return;if(conn&&!force&&performance.now()-cT<9000)return;if(conn)try{conn.close()}catch(e){}cT=performance.now();attach(peer.connect(id,{serialization:'json',reliable:true}))};
+      tryConn(true);peer.on('error',e=>{if(e&&e.type==='peer-unavailable')cT=0});
+      const iv=setInterval(()=>{if(peer.destroyed){clearInterval(iv);return}if(!direct()){rec();tryConn()}},3500)}
+    return true})().catch(e=>{peerErr=e;return false});
+  // ready as soon as one way works; a taken room code only counts when the relay is down too
+  const ok=await new Promise(r=>{let n=0;const one=v=>{if(v)r(true);else if(++n===2)r(false)};relayP.then(x=>one(!!x));peerP.then(one)});
+  if(!ok)throw peerErr||{type:'offline'};
+  if(role==='host'&&peerErr&&peerErr.type==='unavailable-id'&&!relay)throw peerErr;
+  const send=o=>{if(direct())try{conn.send(o);return}catch(e){}if(relay)relay.pub(o)};
+  let lastTx=0;const tx=()=>{pend=null;lastTx=performance.now();send(mine)};
+  // keep telling the other side we are here (the relay has no memory), forget them after 10 s of silence
+  const hb=setInterval(()=>{if(!direct()&&relay)relay.pub(mine);if(theirs&&!direct()&&performance.now()-theirsT>10000){theirs=null;emit()}},1500);
+  let rT=0;
+  return {p2p:true,get via(){return direct()?'p2p':relay?'relay':'none'},
+    presence:async p=>{Object.assign(mine,p);if(pend)return;const w=16-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
     onPeers:h=>{hs.push(h);setTimeout(emit,0);return()=>{}},
-    send:m=>{if(conn&&conn.open)try{conn.send({__m:m})}catch(e){}},onMsg:h=>mh.push(h),
-    leave:async()=>{try{peer.destroy()}catch(e){}}};
+    // relay: at most ~30 messages a second (each one repeats the unconfirmed inputs, so nothing is lost)
+    send:m=>{if(direct()){try{conn.send({__m:m})}catch(e){}return}if(!relay)return;const t=performance.now();if(t-rT<30&&!m.sy)return;rT=t;relay.pub({__m:m})},
+    onMsg:h=>mh.push(h),
+    leave:async()=>{clearInterval(hb);try{relay&&relay.pub({__bye:1})}catch(e){}setTimeout(()=>{try{relay&&relay.end()}catch(e){}},200);try{peer&&peer.destroy()}catch(e){}}};
 }
 async function goOnline(role,code){
   status('Đang kết nối...');
@@ -383,7 +431,7 @@ async function goOnline(role,code){
   }
   rb=null;if(room.onMsg)room.onMsg(rbRecv);
   net={role,code,room,hostSeen:false,t0:performance.now(),lastSend:0,lastLh:null,lastTot:0};mode='online';
-  try{await room.presence({role,v:1,look:myLook()})}catch(e){}
+  try{await room.presence({role,v:1,b:BUILD,look:myLook()})}catch(e){}
   net.unsub=room.onPeers(ch=>onPeers(ch.peers),()=>{});
   status('');
   showMenu(false);
@@ -397,7 +445,8 @@ function onPeers(peers){
   const others=peers.filter(p=>!p.sameTab&&p.kind==='viewer');
   if(net.role==='host'){
     const g=others.find(p=>p.presence&&p.presence.role==='guest');
-    if(g){const i=g.presence.in;
+    if(g&&g.presence.b!==BUILD){net.mismatch=true;return}
+    if(g){net.mismatch=false;const i=g.presence.in;
       if(i&&typeof i==='object'){remote.mx=Math.max(-1,Math.min(1,+i.mx||0));
         const sq=i.s&&typeof i.s==='object'?i.s:{};
         for(const id of ['jump','jumpBack','dive','hit','smash','drop']){const n=+sq[id]||0,o=remote.seen[id];
@@ -407,7 +456,8 @@ function onPeers(peers){
     }else if(state!=='wait'&&state!=='menu'){state='wait';remote.mx=0;rb=null}
   }else{
     const h=others.find(p=>p.presence&&p.presence.role==='host');
-    if(h&&net.room.p2p&&net.room.send){const st=h.presence.start;net.hostSeen=true;
+    if(h&&net.room.p2p&&h.presence.b!==BUILD){net.mismatch=true;net.hostSeen=true;return}
+    if(h&&net.room.p2p&&net.room.send){const st=h.presence.start;net.hostSeen=true;net.mismatch=false;
       if(st&&typeof st==='object'&&(!rb||rb.id!==st.id)){if(st.lk){LOOK.p=cleanLook(st.lk.p,{o:0,r:0});LOOK.c=cleanLook(st.lk.c,{o:1,r:0});if(typeof st.lk.stam==='boolean')STAM=st.lk.stam}rbStart(+st.seed|0,st.id)}
       return}
     if(!h&&net.hostSeen&&rb){state='wait';rb=null;net.hostSeen=false;return}
@@ -977,8 +1027,10 @@ function draw(){
     if(win&&mode==='cpu'&&LV==='imp')txt('BẠN ĐÃ HẠ GỤC IMPOSSIBLE!',W/2,180,44,'#ffe14d')}
   if(state==='wait'){ctx.fillStyle='rgba(15,10,35,0.75)';ctx.fillRect(0,0,W,H);
     if(net&&net.role==='host'){txt('MÃ PHÒNG',W/2,230,40,'#d9d2ff');txt(net.code,W/2,330,120,'#ffe14d');txt('Gửi mã này cho bạn. Bạn mở game, nhập mã và bấm Vào phòng.',W/2,410,30,'#fff');txt('Đang chờ bạn vào...',W/2,460,30,'#5cffb0');
-      if(performance.now()-net.t0>30000)txt('Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.',W/2,510,24,'#ffb3a8')}
-    else if(net){txt('Đang vào phòng '+net.code+'...',W/2,300,46,'#ffe14d');if(performance.now()-net.t0>8000){txt('Chưa thấy chủ phòng. Kiểm tra lại mã, và chủ phòng phải đang mở màn hình mã phòng.',W/2,370,28,'#fff');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}}}
+      if(net.mismatch)txt('Hai máy đang khác phiên bản game. Cả hai tải lại trang rồi thử lại nhé.',W/2,510,26,'#ffb3a8');
+      else if(performance.now()-net.t0>30000)txt(net.room.p2p?'Giữ màn hình này mở. Nếu bạn ấy vẫn chưa vào được, cả hai tải lại trang và thử Wi-Fi khác.':'Bạn ấy phải được mời bằng email qua nút Share và đăng nhập Claude thì mới vào được.',W/2,510,24,'#ffb3a8')}
+    else if(net){txt('Đang vào phòng '+net.code+'...',W/2,300,46,'#ffe14d');if(net.mismatch){txt('Hai máy đang khác phiên bản game. Cả hai tải lại trang rồi thử lại nhé.',W/2,370,28,'#ffb3a8');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}
+    else if(performance.now()-net.t0>8000){txt(!net.hostSeen?'Chưa thấy phòng '+net.code+'. Kiểm tra lại mã, chủ phòng phải đang mở màn hình mã phòng.':'Đã thấy phòng, đang nối máy...',W/2,370,28,'#fff');txt('Bấm ☰ góc trái để quay lại.',W/2,415,26,'#d9d2ff')}}}
   if(state!=='menu'){if(state!=='wait')drawControls();
     topBtn(MENU_BTN.x,MENU_BTN.y,26,()=>{ctx.beginPath();for(let i=-1;i<=1;i++){ctx.moveTo(MENU_BTN.x-11,MENU_BTN.y+i*8);ctx.lineTo(MENU_BTN.x+11,MENU_BTN.y+i*8)}ctx.stroke()});
     topBtn(FS_BTN.x,FS_BTN.y,26,()=>{ctx.beginPath();const fx=FS_BTN.x,fy=FS_BTN.y,k=isFull()?-1:1;
