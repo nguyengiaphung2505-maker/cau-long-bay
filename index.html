@@ -212,7 +212,7 @@ function doShot(pl,type,pw){
   sh.vx=v.vx;sh.vy=v.vy;sh.held=false;lastHitter=pl.side;{const o=pl===P?C:P;if(o.y<=0&&o.dive<=0&&o.down<=0)o.split=0.28}sh.fast=type==='smash'&&y>=2.15;
   const r=sim(sh.x,sh.y,sh.vx,sh.vy);landMark={x:r.x,side:r.x<NETX?'p':'c'};
   if(label)pops.push({x:sh.x,y:sh.y+0.4,t:0,text:label,col:type==='smash'?'#ff5a3c':'#7fe3ff'});
-  if(type==='smash'||type==='drive')pops.push({x:sh.x,y:sh.y-0.15,t:0,text:Math.round(Math.hypot(sh.vx,sh.vy)*3.6*TS)+' km/h',col:'#ffe14d'});
+  if(type==='smash'||type==='drive')pops.push({x:sh.x,y:sh.y-0.15,t:0,text:kmh(Math.hypot(sh.vx,sh.vy))+' km/h',col:'#ffe14d'});
   if(pl.side==='p'&&mode==='cpu')planAI();
   for(let i=0;i<8;i++)parts.push({x:sh.x,y:sh.y,vx:vrnd(-3,3),vy:vrnd(-1,3),t:0,col:'#fff'});
 }
@@ -980,7 +980,7 @@ function updIntro(dt){
     const nx=(1-u)*(1-u)*x0+2*u*(1-u)*cx+u*u*x1,ny=(1-u)*(1-u)*y0+2*u*(1-u)*cy+u*u*y1;
     sh.ang=Math.atan2(ny-sh.y,nx-sh.x)||sh.ang;sh.x=nx;sh.y=ny;sh.fast=false}
   else if(tc<1.5){if(!introHit){introHit=true;sh.x0=sh.x;sh.y0=sh.y;shake=16;sfx.smash();
-      pops.push({text:'JUMP SMASH!!',x:sh.x,y:sh.y+0.6,t:0,col:'#ff7a4d'},{text:'182 km/h',x:sh.x+0.3,y:sh.y-0.1,t:0,col:'#ffe14d'})}
+      pops.push({text:'JUMP SMASH!!',x:sh.x,y:sh.y+0.6,t:0,col:'#ff7a4d'},{text:'318 km/h',x:sh.x+0.3,y:sh.y-0.1,t:0,col:'#ffe14d'})}
     const u=(tc-1.2)/0.3;sh.fast=true;sh.x=lerp(sh.x0,10.6,u);sh.y=lerp(sh.y0,0.02,u);sh.ang=Math.atan2(0.02-sh.y0,10.6-sh.x0);
     trail.push({x:sh.x,y:sh.y,f:true});if(trail.length>14)trail.shift()}
   else{if(sh.y>0.02){sh.y=0.02}if(!sh.landed){sh.landed=1;for(let i=0;i<14;i++)parts.push({x:sh.x,y:0.05,vx:vrnd(-2,2),vy:vrnd(1,3),t:0,col:'#fff'})}if(trail.length)trail.shift()}
@@ -1100,7 +1100,9 @@ function drawRacketIcon(cnv,r){
 const lk={tab:'o',sel:myLook(),t:0,on:false};
 function lkStatsHtml(r){const R=RACKETS[r],bar=(n,v,c)=>`<div class="bar"><span>${n}</span><i><b style="width:${v*10}%;background:${c}"></b></i></div>`;
   return bar('Sức mạnh',R.p,'#ff5a3c')+bar('Kiểm soát',R.c,'#22b07d')+bar('Tốc độ',R.s,'#3fa7ff')}
-function lkEffects(r){const R=RACKETS[r],out=[],kmh=Math.round((R.p-5)*1.2*3.6*TS);
+// displayed speed scale: the best racket's full-power forward jump smash (50.8 m/s) shows 350 km/h
+const KMH_K=350/(50.8*3.6*TS);function kmh(v){return Math.min(350,Math.round(v*3.6*TS*KMH_K))}
+function lkEffects(r){const R=RACKETS[r],out=[],kmh=Math.round((R.p-5)*1.2*3.6*TS*KMH_K);
   if(kmh)out.push('Smash '+(kmh>0?'+':'')+kmh+' km/h');
   if(R.c!==5)out.push(R.c>5?'Bỏ nhỏ sát lưới hơn, nạp lực nhanh hơn':'Bỏ nhỏ xa lưới hơn, nạp lực chậm hơn');
   if(R.s!==5)out.push('Tầm với '+(R.s>5?'+':'')+Math.round((R.s-5)*3.5)+' cm');
