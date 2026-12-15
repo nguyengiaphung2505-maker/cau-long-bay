@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Flying Badminton</title>
-<meta name="claude:search" content="Cầu Lông Bay is a 2D side-view badminton game for phones, in Vietnamese. Move left and right, jump, jump backward, lift the shuttle with a clear or hit a smash and jump smash against a computer opponent, or online against a friend using a 4-digit room code. First to 11 points wins.">
+<meta name="claude:search" content="Flying Badminton is a 2D side-view badminton game. Run, jump, clear, drop and jump smash against a computer opponent at three levels, or play a friend on one keyboard (Local Co-op). First to 11 points wins.">
 <meta name="theme-color" content="#1b1530">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Cầu Lông Bay">
+<meta name="apple-mobile-web-app-title" content="Flying Badminton">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -106,7 +106,7 @@ canvas{display:block;width:100%;height:100%}
 <h1>CẦU LÔNG BAY</h1>
 <div id="vMain" class="view">
 <button id="bCpu" class="big" style="background:#5c8dff">▶ Đấu với máy</button>
-<button id="bOnline" class="big" style="background:#22b07d">👥 Chơi với bạn (online)</button>
+<button id="bOnline" class="big" style="background:#22b07d;display:none">👥 Chơi với bạn (online)</button>
 <button id="bLocal" class="big" style="background:#e0559b">🎮 2 người 1 máy</button>
 <button id="bLocker" class="big" style="background:#8b5cf6">👕 Tủ đồ</button>
 <button id="bHelp" class="small">❓ Cách chơi</button>
@@ -137,7 +137,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15p'
+const BUILD='2026-12-15q'
 const CG=!!window.CG_BUILD; // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -183,7 +183,7 @@ const I18N=[
 ['← → đổi đồ · ↑ ↓ đổi vợt · K sẵn sàng','← → outfit · ↑ ↓ racket · K ready'],
 ['Đã thấy phòng, đang nối máy...','Room found, connecting...'],
 ['Bấm ☰ góc trái để quay lại.','Tap ☰ top left to go back.'],
-['JUMP SMASH  •  ĐẤU MÁY  •  ONLINE VỚI BẠN BÈ','JUMP SMASH  •  VS CPU  •  ONLINE WITH FRIENDS'],
+['JUMP SMASH  •  ĐẤU MÁY  •  ONLINE VỚI BẠN BÈ','JUMP SMASH  •  VS CPU  •  LOCAL CO-OP'],
 ['Bỏ nhỏ sát lưới hơn, nạp lực nhanh hơn','Drops land closer to the net, charges faster'],
 ['Bỏ nhỏ xa lưới hơn, nạp lực chậm hơn','Drops land farther from the net, charges slower'],
 ['Cây vợt đầu tiên. Cân bằng, dễ đánh.','Your first racket. Balanced and easy.'],
@@ -207,10 +207,10 @@ const I18N=[
 ['máy chủ dự phòng lỗi','backup server error'],
 ['Nhập đủ mã 4 số nhé.','Enter the full 4-digit code.'],
 ['hoặc nhập mã phòng của bạn','or enter your friend\'s room code'],
-['2 người 1 máy (bàn phím):','2 players, 1 computer (keyboard):'],
-['🎮 2 người 1 máy','🎮 2 players, 1 PC'],
+['2 người 1 máy (bàn phím):','Local Co-op (keyboard):'],
+['🎮 2 người 1 máy','🎮 Local Co-op'],
 ['👥 Chơi với bạn (online)','👥 Play a friend (online)'],
-['▶ Đấu với máy','▶ Play vs CPU'],
+['▶ Đấu với máy','▶ VS CPU'],
 ['❓ Cách chơi','❓ How to play'],
 ['Chọn độ khó','Choose difficulty'],
 ['Tạo phòng mới','Create room'],
