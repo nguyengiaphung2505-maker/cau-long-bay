@@ -106,7 +106,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15e'; // bump on every release: both phones must run the same build to play online
+const BUILD='2026-12-15f'; // bump on every release: both phones must run the same build to play online
 {
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
 const TS=1.1; // shuttle speed-up: same flight paths, played faster
@@ -414,7 +414,7 @@ async function peerRoom(role,code){
     presence:async p=>{Object.assign(mine,p);if(pend)return;const w=PGAP()-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
     onPeers:h=>{hs.push(h);setTimeout(emit,0);return()=>{}},
     // relay: at most ~30 messages a second (each one repeats the unconfirmed inputs, so nothing is lost)
-    send:m=>{if(direct()){try{conn.send({__m:m})}catch(e){}return}if(!relay)return;const t=performance.now();if(t-rT<45&&!m.sy)return;rT=t;relay.pub({__m:m})},
+    send:m=>{if(direct()){try{conn.send({__m:m})}catch(e){}return}if(!relay)return;const t=performance.now();if(t-rT<45&&!m.sy&&m.pi==null&&m.po==null)return;rT=t;relay.pub({__m:m})},
     onMsg:h=>mh.push(h),
     leave:async()=>{clearInterval(hb);try{relay&&relay.pub({__bye:1})}catch(e){}setTimeout(()=>{try{relay&&relay.end()}catch(e){}},200);try{peer&&peer.destroy()}catch(e){}}};
 }
@@ -1105,7 +1105,7 @@ function endIntro(){state='menu';showMenu(true);sfx.hit();P=mkP('p');C=mkP('c');
 const RB_D=2,RB_W=24,RB_DT=1/60;
 const blankIn=()=>({m:0,c:0,e:[]});
 function rbStart(seed,id){
-  rb={id,tick:0,acc:0,me:isGuest()?'c':'p',op:isGuest()?'p':'c',inp:{p:{},c:{}},used:{},states:{},rk:RB_D-1,rollTo:1e9,pend:[],
+  rb={id,tick:0,acc:0,me:isGuest()?'c':'p',op:isGuest()?'p':'c',inp:{p:{},c:{}},used:{},states:{},rk:RB_D-1,rollTo:1e9,pend:[],d:4,rd:4,lastIn:RB_D-1,rtt:0,pingT:0,stall:0,
       rct:0,radv:0,skipT:0,ack:-1,lastSync:0,rolls:0,maxRoll:0,fixes:0,skips:0};
   for(let t=0;t<RB_D;t++){rb.inp.p[t]=blankIn();rb.inp.c[t]=blankIn()}
   rngS=seed||1;mode='online';newGame();
@@ -1131,32 +1131,40 @@ function rbRecv(m){
     while(rb.inp[side][rb.rk+1])rb.rk++;
     if(Number.isFinite(m.ak))rb.ack=Math.max(rb.ack,m.ak);
     if(Number.isFinite(m.ct)){rb.rct=m.ct;rb.radv=+m.adv||0}}
+  if(Number.isFinite(m.pi))net.room.send({po:m.pi});
+  if(Number.isFinite(m.po)){const r=performance.now()-m.po;if(r>0&&r<3000){rb.dev=rb.rtt?(rb.dev||0)*0.8+Math.abs(r-rb.rtt)*0.2:r/4;rb.rtt=rb.rtt?rb.rtt*0.8+r*0.2:r}}
+  if(Number.isFinite(m.d))rb.rd=Math.max(2,Math.min(24,m.d|0));
   if(m.sy&&rb.me==='c'&&Number.isFinite(m.sy.t)&&typeof m.sy.s==='string'){const t=m.sy.t; // host's confirmed state
     if(t<rb.tick&&rb.states[t]&&rb.rk>=t-1&&rb.states[t]!==m.sy.s){rb.states[t]=m.sy.s;rb.rollTo=Math.min(rb.rollTo,t);rb.fixes++}}
 }
 function rbSend(){
-  const me=rb.me,hi=rb.tick+RB_D,lo=Math.max(rb.ack+1,hi-40),arr=[];
+  const me=rb.me,hi=rb.lastIn,lo=Math.max(rb.ack+1,hi-40),arr=[];
   for(let t=lo;t<=hi;t++){const v=rb.inp[me][t];if(!v)break;arr.push([v.m,v.c,v.e])}
-  const msg={t0:lo,i:arr,ak:rb.rk,ct:rb.tick,adv:rb.tick-rb.rct};
+  const msg={t0:lo,i:arr,ak:rb.rk,ct:rb.tick,adv:rb.tick-rb.rct,d:rb.d};
+  const now=performance.now();if(now-rb.pingT>500){rb.pingT=now;msg.pi=now}
   if(me==='p'&&rb.tick-rb.lastSync>=60){const t=Math.min(rb.tick-1,rb.rk+1);if(rb.states[t]){msg.sy={t,s:rb.states[t]};rb.lastSync=rb.tick}}
   net.room.send(msg);
 }
 function rbFrame(dt){
-  // rewind and replay when the friend's real presses differ from the guess
-  if(rb.rollTo<rb.tick){const t0=rb.rollTo,end=rb.tick,keep=parts;
-    rbLoad(rb.states[t0]);rb.tick=t0;RESIM=true;while(rb.tick<end)rbStep();RESIM=false;parts=keep;
-    rb.rolls++;rb.maxRoll=Math.max(rb.maxRoll,end-t0)}
+  // lockstep, like a MOBA: no guessing. Each press is played a few ticks later on BOTH phones (same delay for both),
+  // and a tick only runs once both phones' presses for it have arrived. The delay follows the measured ping.
+  if(rb.rollTo<rb.tick){const t0=rb.rollTo,end=rb.tick,keep=parts; // only used to fix rare drift from the host's check
+    rbLoad(rb.states[t0]);rb.tick=t0;RESIM=true;while(rb.tick<end)rbStep();RESIM=false;parts=keep;rb.fixes2=(rb.fixes2||0)+1}
   rb.rollTo=1e9;
+  const gap=net.room.via==='relay'?45:0,want=Math.max(3,Math.min(24,Math.ceil((rb.rtt/2+2*(rb.dev||0)+gap+20)/(RB_DT*1000))));
+  if(want>rb.d)rb.d=want;else if(want<rb.d-2&&rb.tick%120===0)rb.d--;
+  const D=Math.max(rb.d,rb.rd); // both phones use the larger delay, so it is fair
   rb.acc+=dt;let n=0;
   while(rb.acc>=RB_DT&&n<4){
-    if(rb.tick-rb.rk>RB_W){rb.acc=Math.min(rb.acc,RB_DT);break} // friend too far behind: wait for them
-    // keep both phones in step: the one that runs ahead skips a tick now and then
-    if((rb.tick-rb.rct)-rb.radv>3&&rb.tick-rb.skipT>12){rb.skipT=rb.tick;rb.acc-=RB_DT;rb.skips++;continue}
-    rb.acc-=RB_DT;n++;
-    rb.inp[rb.me][rb.tick+RB_D]={m:Math.round(Math.max(-1,Math.min(1,localMove()))*100),c:charge?1:0,e:rb.pend.splice(0)};
-    rbStep();rbSend();
+    const tgt=rb.tick+D;
+    if(rb.lastIn<tgt){const L=rb.inp[rb.me][rb.lastIn]||blankIn();
+      for(let t=rb.lastIn+1;t<tgt;t++)rb.inp[rb.me][t]={m:L.m,c:L.c,e:[]};
+      rb.inp[rb.me][tgt]={m:Math.round(Math.max(-1,Math.min(1,localMove()))*100),c:charge?1:0,e:rb.pend.splice(0)};rb.lastIn=tgt}
+    if(!rb.inp[rb.op][rb.tick]||!rb.inp[rb.me][rb.tick]){rb.acc=Math.min(rb.acc,RB_DT*2);rb.stall+=dt;break} // waiting for the friend
+    rb.acc-=RB_DT;n++;rbStep();
   }
   if(rb.acc>RB_DT*4)rb.acc=RB_DT*4;
+  rbSend();
   updCam(dt);
 }
 
