@@ -147,7 +147,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-16d'
+const BUILD='2026-12-16e'
 const POKI=!!window.POKI_BUILD,CG=!!(window.CG_BUILD||POKI); // CG = any game-portal build (CrazyGames or Poki); // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -606,7 +606,7 @@ function loadScript(src){return new Promise((ok,no)=>{const e=document.createEle
 // Online room: direct WebRTC (PeerJS) when the two phones can reach each other,
 // otherwise a relay through a public MQTT broker (works on any 4G / school / company network).
 // TURN near Vietnam (Metered, Singapore): this address hands out TURN logins. Empty = not set up yet.
-const TURN_URL='';
+const TURN_URL='https://flyingbadminton.metered.live/api/v1/turn/credentials?apiKey=3f95b071adf6a259a4f930663bcf4458989f&region=singapore';
 async function turnServers(){if(!TURN_URL||CG)return null;try{const c=new AbortController(),t=setTimeout(()=>c.abort(),3000);
   const r=await fetch(TURN_URL,{signal:c.signal,cache:'no-store'});clearTimeout(t);if(!r.ok)return null;const j=await r.json();return Array.isArray(j)?j:Array.isArray(j.iceServers)?j.iceServers:j.iceServers?[j.iceServers]:null}catch(e){return null}}
 const RELAYS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt'];
