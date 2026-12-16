@@ -146,7 +146,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-16a'
+const BUILD='2026-12-16b'
 const POKI=!!window.POKI_BUILD,CG=!!(window.CG_BUILD||POKI); // CG = any game-portal build (CrazyGames or Poki); // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -505,9 +505,11 @@ function joyUpdate(p){
   if(r>JR*1.25){const k=(r-JR*1.25)/r;joy.cx+=dx*k;joy.cy+=dy*k;dx=p.x-joy.cx;dy=p.y-joy.cy}
   const r2=Math.hypot(dx,dy);if(r2>JR){dx*=JR/r2;dy*=JR/r2}
   joy.x=dx/JR;joy.y=dy/JR;
-  const up=joy.y<-0.6,dn=joy.y>0.62;
+  // dive only on a clear, quick flick straight down: pulling down slowly or sideways-down while running does nothing
+  const now=performance.now();if(joy.y<0.35||joy.lowT==null)joy.lowT=now;
+  const up=joy.y<-0.6,dn=joy.y>0.8&&Math.abs(joy.x)<joy.y*0.75;
   if(up&&!joy.up)press(joy.x*mePl().dir<-0.35?'jumpBack':'jump');
-  if(dn&&!joy.dn)press('dive');
+  if(dn&&!joy.dn&&now-joy.lowT<280)press('dive');
   joy.up=up;joy.dn=dn;
   if(isGuest())sendInput();
 }
