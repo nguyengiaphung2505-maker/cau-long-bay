@@ -147,7 +147,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-16c'
+const BUILD='2026-12-16d'
 const POKI=!!window.POKI_BUILD,CG=!!(window.CG_BUILD||POKI); // CG = any game-portal build (CrazyGames or Poki); // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -610,14 +610,18 @@ function relayConnect(code,role,onData){
   return new Promise(async res=>{
     try{if(!window.mqtt)await loadScript(CG?'mqtt.min.js':'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js')}catch(e){res(null);return}
     const urls=window.RELAY_URLS||RELAYS,me='clb1/'+code+'/'+role,them='clb1/'+code+'/'+(role==='host'?'guest':'host');
-    let done=false,left=urls.length;
+    // stay on EVERY broker that connects and send each message through all of them: whichever path is
+    // fastest for this pair of phones wins, and the two sides always share at least one broker
+    let done=false,left=urls.length,q=0;const cs=[],seen=new Set(),seenQ=[];
+    const recv=(t,p)=>{if(t!==them)return;let d;try{d=JSON.parse(p.toString())}catch(e){return}
+      if(d&&d.__q!=null){if(seen.has(d.__q))return;seen.add(d.__q);seenQ.push(d.__q);if(seenQ.length>400)seen.delete(seenQ.shift());delete d.__q}onData(d)};
+    const api={pub:o=>{const m=JSON.stringify({...o,__q:role[0]+(q++)});for(const c of cs)if(c.connected)try{c.publish(me,m,{qos:0})}catch(e){}},
+      end:()=>{for(const c of cs)try{c.end(true)}catch(e){}},get ok(){return cs.some(c=>c.connected)},get n(){return cs.filter(c=>c.connected).length}};
     urls.forEach(u=>{let c;try{c=window.mqtt.connect(u,{connectTimeout:8000,reconnectPeriod:2000,clean:true,clientId:'clb_'+Math.random().toString(36).slice(2,12)})}catch(e){if(--left===0&&!done)res(null);return}
       const fail=()=>{if(!done&&--left===0)res(null)};let failed=false;
-      c.on('error',()=>{if(!failed&&!c.connected){failed=true;try{c.end(true)}catch(e){}fail()}});
-      setTimeout(()=>{if(!c.connected&&!failed&&!done){failed=true;try{c.end(true)}catch(e){}fail()}},9000);
-      c.on('connect',()=>{if(done){if(!c.__mine)try{c.end(true)}catch(e){}return}done=true;c.__mine=true;
-        c.subscribe(them,{qos:0});c.on('message',(t,p)=>{if(t!==them)return;try{onData(JSON.parse(p.toString()))}catch(e){}});
-        res({pub:o=>{try{c.publish(me,JSON.stringify(o),{qos:0})}catch(e){}},end:()=>{try{c.end(true)}catch(e){}},get ok(){return c.connected}})})});
+      c.on('error',()=>{if(!failed&&!c.connected&&!cs.includes(c)){failed=true;try{c.end(true)}catch(e){}fail()}});
+      setTimeout(()=>{if(!c.connected&&!failed&&!cs.includes(c)){failed=true;try{c.end(true)}catch(e){}fail()}},9000);
+      c.on('connect',()=>{if(!cs.includes(c)){cs.push(c);c.on('message',recv)}c.subscribe(them,{qos:0});if(!done){done=true;res(api)}})});
   });
 }
 async function peerRoom(role,code){
@@ -628,7 +632,7 @@ async function peerRoom(role,code){
   const got=d=>{if(!d||typeof d!=='object')return;if(d.__m){for(const h of mh)try{h(d.__m)}catch(e){console.error(e)}return}
     if(d.__bye){theirs=null;emit();return}theirs=d;theirsT=performance.now();emit()};
   // 1) relay (starts at once, also used to find each other)
-  const relayP=relayConnect(code,role,d=>{if(d.__m&&direct())return;got(d)}).then(r=>relay=r);
+  const relayP=relayConnect(code,role,d=>got(d)).then(r=>relay=r);
   // 2) direct link
   const peerP=(async()=>{
     if(!window.Peer)await loadScript(CG?'peerjs.min.js':'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js');
@@ -659,7 +663,8 @@ async function peerRoom(role,code){
     presence:async p=>{Object.assign(mine,p);if(pend)return;const w=PGAP()-(performance.now()-lastTx);if(w<=0)tx();else pend=setTimeout(tx,w)},
     onPeers:h=>{hs.push(h);setTimeout(emit,0);return()=>{}},
     // relay: at most ~30 messages a second (each one repeats the unconfirmed inputs, so nothing is lost)
-    send:m=>{if(direct()){try{conn.send({__m:m})}catch(e){}return}if(!relay)return;const t=performance.now();if(t-rT<45&&!m.sy&&m.pi==null&&m.po==null)return;rT=t;relay.pub({__m:m})},
+    send:m=>{if(direct())try{conn.send({__m:m})}catch(e){} // also through the relay: on long distances (TURN far away) the relay can be faster
+      if(!relay)return;const t=performance.now();if(t-rT<30&&!m.sy&&m.pi==null&&m.po==null)return;rT=t;relay.pub({__m:m})},
     onMsg:h=>mh.push(h),
     leave:async()=>{clearInterval(hb);try{relay&&relay.pub({__bye:1})}catch(e){}setTimeout(()=>{try{relay&&relay.end()}catch(e){}},200);try{peer&&peer.destroy()}catch(e){}}};
 }
@@ -1290,6 +1295,7 @@ function draw0(){
   for(const p of parts){ctx.globalAlpha=1-p.t/0.7;ctx.fillStyle=p.col;ctx.fillRect(sx(p.x)-2,sy(p.y)-2,4,4)}ctx.globalAlpha=1;
   for(const p of pops){const a=Math.min(1,(1.1-p.t)*3);ctx.globalAlpha=a;txt(p.text,sx(p.x),sy(p.y)-p.t*40,p.text.length>8?44:38,p.col)}ctx.globalAlpha=1;
   if(state==='intro'){drawIntro();return}
+  if(rb&&mode==='online'&&net&&net.room){const r=Math.round(rb.rtt||0),v=net.room.via;txt('PING '+r+' ms · '+(v==='p2p'?'DIRECT':v==='relay'?'SERVER':'OFFLINE'),W-24,34,18,r<120?'#7fe0a0':r<250?'#ffd23a':'#ff7a7a','right')}
   // scoreboard
   ctx.fillStyle='rgba(15,10,35,0.75)';rr(W/2-150,14,300,64,18);ctx.fill();
   if(mode==='cpu'&&state!=='intro'){ctx.fillStyle=LV==='imp'?'rgba(192,38,60,0.85)':LV==='easy'?'rgba(63,185,107,0.85)':'rgba(255,138,42,0.85)';rr(W/2-62,80,124,24,12);ctx.fill();txt(lv().name,W/2,98,16,'#fff')}
@@ -1383,7 +1389,7 @@ function endIntro(){state='menu';showMenu(true);sfx.hit();P=mkP('p');C=mkP('c');
 // Each side simulates fixed 60 Hz ticks. Your own presses show up at once; the friend's are predicted
 // (same stick as last time, no new presses). When their real presses arrive and differ, the game
 // rewinds to that tick and replays to now. The host also sends its state once a second to fix any drift.
-const RB_D=2,RB_W=24,RB_DT=1/60;
+const RB_D=2,RB_W=40,RB_DT=1/60;
 const blankIn=()=>({m:0,c:0,e:[]});
 function rbStart(seed,id){
   rb={id,tick:0,acc:0,me:isGuest()?'c':'p',op:isGuest()?'p':'c',inp:{p:{},c:{}},used:{},states:{},rk:RB_D-1,rollTo:1e9,pend:[],d:4,rd:4,lastIn:RB_D-1,rtt:0,pingT:0,stall:0,
@@ -1413,7 +1419,7 @@ function rbRecv(m){
     if(Number.isFinite(m.ak))rb.ack=Math.max(rb.ack,m.ak);
     if(Number.isFinite(m.ct)){rb.rct=m.ct;rb.radv=+m.adv||0}}
   if(Number.isFinite(m.pi))net.room.send({po:m.pi});
-  if(Number.isFinite(m.po)){const r=performance.now()-m.po;if(r>0&&r<3000){rb.dev=rb.rtt?(rb.dev||0)*0.8+Math.abs(r-rb.rtt)*0.2:r/4;rb.rtt=rb.rtt?rb.rtt*0.8+r*0.2:r}}
+  if(Number.isFinite(m.po)&&m.po>(rb.lastPo||0)){rb.lastPo=m.po;const r=performance.now()-m.po;if(r>0&&r<3000){rb.dev=rb.rtt?(rb.dev||0)*0.8+Math.abs(r-rb.rtt)*0.2:r/4;rb.rtt=rb.rtt?rb.rtt*0.8+r*0.2:r}}
   if(Number.isFinite(m.d))rb.rd=Math.max(2,Math.min(24,m.d|0));
   if(m.sy&&rb.me==='c'&&Number.isFinite(m.sy.t)&&typeof m.sy.s==='string'){const t=m.sy.t; // host's confirmed state
     if(t<rb.tick&&rb.states[t]&&rb.rk>=t-1&&rb.states[t]!==m.sy.s){rb.states[t]=m.sy.s;rb.rollTo=Math.min(rb.rollTo,t);rb.fixes++}}
@@ -1438,7 +1444,8 @@ function rbFrame(dt){
   rb.rollTo=1e9;
   const gap=net.room.via==='relay'?45:0,want=Math.max(3,Math.min(24,Math.ceil((rb.rtt/2+2*(rb.dev||0)+gap+20)/(RB_DT*1000))));
   if(want>rb.d)rb.d=want;else if(want<rb.d-2&&rb.tick%120===0)rb.d--;
-  const D=Math.min(RB_HYB,Math.max(rb.d,rb.rd)); // same delay on both phones, so it is fair
+  // far away (big ping): delay a bit more so rollbacks stay short (at most ~14 ticks), the same on both phones
+  const ow=Math.ceil((rb.rtt/2+(rb.dev||0))/(RB_DT*1000)),dh=Math.max(RB_HYB,Math.min(12,ow-14)),D=Math.min(dh,Math.max(rb.d,rb.rd));
   // keep both clocks together: if we are ahead of the friend, wait a little
   const est=rb.rct+(rb.rtt/2)/(RB_DT*1000),adv=rb.tick-est;
   rb.acc+=dt;let n=0;
