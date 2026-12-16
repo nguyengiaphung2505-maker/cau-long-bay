@@ -109,7 +109,7 @@ canvas{display:block;width:100%;height:100%}
 <h1>CẦU LÔNG BAY</h1>
 <div id="vMain" class="view">
 <button id="bCpu" class="big" style="background:#5c8dff">▶ Đấu với máy</button>
-<button id="bOnline" class="big" style="background:#22b07d;display:none">👥 Chơi với bạn (online)</button>
+<button id="bOnline" class="big" style="background:#22b07d">👥 Chơi với bạn (online)</button>
 <button id="bLocal" class="big" style="background:#e0559b">🎮 2 người 1 máy</button>
 <button id="bLocker" class="big" style="background:#8b5cf6">👕 Tủ đồ</button>
 <div class="row"><button id="bKeys" class="small">⌨ Controls</button><button id="bHelp" class="small">❓ Cách chơi</button></div>
@@ -146,7 +146,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-15v'
+const BUILD='2026-12-16a'
 const POKI=!!window.POKI_BUILD,CG=!!(window.CG_BUILD||POKI); // CG = any game-portal build (CrazyGames or Poki); // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -1273,7 +1273,8 @@ function topBtn(x,y,r,draw){
   ctx.save();ctx.fillStyle='rgba(0,0,0,0.28)';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,0.5)';ctx.stroke();
   ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineWidth=3;ctx.lineCap='round';draw();ctx.restore()}
 function txt(t,x,y,size,col,al){ctx.font=`800 ${size}px "Baloo 2",sans-serif`;ctx.textAlign=al||'center';ctx.lineWidth=size/6;ctx.strokeStyle='rgba(20,10,40,0.85)';ctx.strokeText(t,x,y);ctx.fillStyle=col||'#fff';ctx.fillText(t,x,y)}
-function draw(){
+function draw(){if(rbVis&&rb&&P&&C){const v=rbVis,o=[P.x,P.y,C.x,C.y,sh.x,sh.y];P.x+=v[0];P.y+=v[1];C.x+=v[2];C.y+=v[3];sh.x+=v[4];sh.y+=v[5];try{draw0()}finally{[P.x,P.y,C.x,C.y,sh.x,sh.y]=o}}else draw0()} // exact restore keeps both phones' sims identical
+function draw0(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#1b1530';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.setTransform(dpr*scale,0,0,dpr*scale,dpr*(ox+(Math.random()-0.5)*shake*scale),dpr*(oy+(Math.random()-0.5)*shake*scale));
   drawBG();
@@ -1419,25 +1420,33 @@ function rbSend(){
   if(me==='p'&&rb.tick-rb.lastSync>=60){const t=Math.min(rb.tick-1,rb.rk+1);if(rb.states[t]){msg.sy={t,s:rb.states[t]};rb.lastSync=rb.tick}}
   net.room.send(msg);
 }
+const RB_HYB=4; // input delay cap in ticks (67 ms): delay hides most of the ping, rollback hides the rest
+let rbVis=null;   // draw-only offsets that fade out after a rollback, so corrections glide instead of jumping
 function rbFrame(dt){
-  // lockstep, like a MOBA: no guessing. Each press is played a few ticks later on BOTH phones (same delay for both),
-  // and a tick only runs once both phones' presses for it have arrived. The delay follows the measured ping.
-  if(rb.rollTo<rb.tick){const t0=rb.rollTo,end=rb.tick,keep=parts; // only used to fix rare drift from the host's check
-    rbLoad(rb.states[t0]);rb.tick=t0;RESIM=true;while(rb.tick<end)rbStep();RESIM=false;parts=keep;rb.fixes2=(rb.fixes2||0)+1}
+  // hybrid netcode (like fighting games): a small equal input delay on both phones, the friend's presses are
+  // predicted for the few ticks that are still missing, and the game rewinds + replays when they arrive.
+  if(rb.rollTo<rb.tick){const t0=rb.rollTo,end=rb.tick,keep=parts,pre=[P.x,P.y,C.x,C.y,sh.x,sh.y,sh.held];
+    rbLoad(rb.states[t0]);rb.tick=t0;RESIM=true;while(rb.tick<end)rbStep();RESIM=false;parts=keep;rb.rolls++;rb.maxRoll=Math.max(rb.maxRoll,end-t0);
+    const o=rbVis||[0,0,0,0,0,0],d=[pre[0]-P.x,pre[1]-P.y,pre[2]-C.x,pre[3]-C.y,pre[6]||sh.held?0:pre[4]-sh.x,pre[6]||sh.held?0:pre[5]-sh.y];
+    rbVis=d.map((v,i)=>Math.abs(v+o[i])<2?v+o[i]:0)}
   rb.rollTo=1e9;
   const gap=net.room.via==='relay'?45:0,want=Math.max(3,Math.min(24,Math.ceil((rb.rtt/2+2*(rb.dev||0)+gap+20)/(RB_DT*1000))));
   if(want>rb.d)rb.d=want;else if(want<rb.d-2&&rb.tick%120===0)rb.d--;
-  const D=Math.max(rb.d,rb.rd); // both phones use the larger delay, so it is fair
+  const D=Math.min(RB_HYB,Math.max(rb.d,rb.rd)); // same delay on both phones, so it is fair
+  // keep both clocks together: if we are ahead of the friend, wait a little
+  const est=rb.rct+(rb.rtt/2)/(RB_DT*1000),adv=rb.tick-est;
   rb.acc+=dt;let n=0;
+  if(adv>2&&rb.rct>0&&(rb.skipT+=dt)>0.1){rb.skipT=0;rb.acc-=RB_DT;rb.skips++}
   while(rb.acc>=RB_DT&&n<4){
     const tgt=rb.tick+D;
     if(rb.lastIn<tgt){const L=rb.inp[rb.me][rb.lastIn]||blankIn();
       for(let t=rb.lastIn+1;t<tgt;t++)rb.inp[rb.me][t]={m:L.m,c:L.c,e:[]};
       rb.inp[rb.me][tgt]={m:Math.round(Math.max(-1,Math.min(1,localMove()))*100),c:charge?1:0,e:rb.pend.splice(0)};rb.lastIn=tgt}
-    if(!rb.inp[rb.op][rb.tick]||!rb.inp[rb.me][rb.tick]){rb.acc=Math.min(rb.acc,RB_DT*2);rb.stall+=dt;break} // waiting for the friend
+    if(rb.tick-rb.rk>RB_W){rb.acc=Math.min(rb.acc,RB_DT*2);rb.stall+=dt;break} // friend too far behind: wait
     rb.acc-=RB_DT;n++;rbStep();
   }
   if(rb.acc>RB_DT*4)rb.acc=RB_DT*4;
+  if(rbVis){const k=Math.pow(0.0005,dt);rbVis=rbVis.map(v=>Math.abs(v*k)<0.003?0:v*k);if(rbVis.every(v=>!v))rbVis=null}
   rbSend();
   updCam(dt);
 }
@@ -1503,7 +1512,7 @@ function loop(now){const dt=Math.min(0.033,(now-last)/1000);last=now;if(charge)c
   draw();requestAnimationFrame(loop)}
 introReset();
 window.__drawFig=drawFigure;window.__game={draw,openLocker,OUTFITS,RACKETS,get rb(){return rb},RB_SNAP,endIntro,get introT(){return introT},get state(){return state},set state(v){state=v},set lastHitter(v){lastHitter=v},get sh(){return sh},get P(){return P},get C(){return C},get score(){return score},joy,press,snap,applySnap,get net(){return net},set net(v){net=v},set mode(v){mode=v},remote,onPeers,update,sim,aimClear,aimFlat};
-if(CG){const b=$('bFs');if(b)b.style.display='none'}
+if(CG){const b=$('bFs');if(b)b.style.display='none';$('bOnline').style.display='none'} // portals: no own fullscreen, no online (they block outside servers)
 // iOS: wake the audio up again inside a tap after the page was in the background
 for(const ev of ['touchend','click','keydown'])addEventListener(ev,()=>{try{if(ac&&ac.state==='suspended')ac.resume()}catch(e){}},{passive:true});
 // CrazyGames SDK: gameplay start/stop around matches, their mute setting wins
