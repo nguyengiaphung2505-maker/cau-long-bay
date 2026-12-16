@@ -138,16 +138,15 @@ canvas{display:block;width:100%;height:100%}
 </div>
 <div id="vHelp" class="view hide">
 <p><b>Cần tròn bên trái:</b> kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
-<p><b>Phone / tablet:</b> CLEAR always hits high and deep, even from low near the floor. DROP plays a soft net drop (and a short serve).</p>
-<p><b>Computer, only 2 buttons:</b> <b>CLEAR</b> hits the shuttle high to the back of the court. Near the net with a low shuttle, CLEAR plays a soft net drop by itself. <b>SMASH</b> hits down hard when the shuttle is high; jump first for a JUMP SMASH. On a low shuttle SMASH becomes a fast drive.</p>
-<p><b>Local Co-op (keyboard):</b> Player 1: A D run, W jump, S dive, B clear, V smash. Player 2: arrow keys to run, jump and dive, K clear, L smash. Change keys in ⌨ Controls.</p>
+<p><b>3 buttons:</b> <b>CLEAR</b> always hits high and deep, even from low near the floor. <b>DROP</b> plays a soft net drop (and a short serve). <b>SMASH</b> hits down hard when the shuttle is high; jump first for a JUMP SMASH. On a low shuttle SMASH becomes a fast drive.</p>
+<p><b>Keyboard:</b> A D run, W jump, S dive, B clear, C drop, V smash. Local Co-op Player 2: arrow keys, L clear, J drop, K smash. Change keys in ⌨ Controls.</p>
 <p>Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.</p>
 <button class="small back">← Quay lại</button>
 </div>
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-16e'
+const BUILD='2026-12-16f'
 const POKI=!!window.POKI_BUILD,CG=!!(window.CG_BUILD||POKI); // CG = any game-portal build (CrazyGames or Poki); // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -436,8 +435,8 @@ const joy={id:null,cx:0,cy:0,x:0,y:0,up:false,dn:false};const JR=82;
 let slashes=[];
 const ABTN=[{id:'smash',label:'SMASH',r:74,col:'#ff5a3c',pos:()=>({x:W-118,y:H-112})},
             {id:'hit',label:'HẤT CẦU',r:68,col:'#22b07d',pos:()=>({x:W-290,y:H-172})},
-            {id:'drop',label:'BỎ NHỎ',r:52,col:'#c9a227',touchOnly:true,pos:()=>({x:W-445,y:H-74})}]; // phones/tablets: CLEAR always goes high and deep, DROP is its own button
-const abtns=()=>ABTN.filter(b=>!b.touchOnly||touchDev); // only 2 buttons: CLEAR turns into a net drop by itself when you are at the net and the shuttle is low
+            {id:'drop',label:'BỎ NHỎ',r:52,col:'#c9a227',pos:()=>({x:W-445,y:touchDev?H-74:H-96})}]; // CLEAR always goes high and deep, DROP is its own button
+const abtns=()=>ABTN.filter(b=>!b.touchOnly||touchDev); // CLEAR, DROP and SMASH on every device
 const abDown={};
 const joyHome=()=>({x:150,y:H-112});
 function toLogical(e){return {x:(e.clientX-ox)/scale,y:(e.clientY-oy)/scale}}
@@ -452,13 +451,13 @@ const simIn={p:{mx:0,c:0},c:{mx:0,c:0}}; // inputs of the tick being simulated (
 const outSeq={};                    // guest's own input counters
 const stickVal=x=>{const a=Math.min(1,Math.max(0,(Math.abs(x)-0.12)/0.5));return Math.sign(x)*a*a*(3-2*a)};
 // ---- key bindings (player can change them in the Controls menu; saved in clb_kb) ----
-const KB_ACTS=['left','right','jump','dive','hit','smash'];
+const KB_ACTS=['left','right','jump','dive','hit','drop','smash'];
 const KB_NAMES={left:'Move left',right:'Move right',jump:'Jump',dive:'Dive',hit:'Clear',drop:'Drop',smash:'Smash'};
-const KB_DEF={solo:{left:'KeyA',right:'KeyD',jump:'KeyW',dive:'KeyS',hit:'KeyB',drop:'KeyL',smash:'KeyV'},
+const KB_DEF={solo:{left:'KeyA',right:'KeyD',jump:'KeyW',dive:'KeyS',hit:'KeyB',drop:'KeyC',smash:'KeyV'},
   p1:{left:'KeyA',right:'KeyD',jump:'KeyW',dive:'KeyS',hit:'KeyB',drop:'KeyC',smash:'KeyV'},
-  p2:{left:'ArrowLeft',right:'ArrowRight',jump:'ArrowUp',dive:'ArrowDown',hit:'KeyK',drop:'KeyJ',smash:'KeyL'}};
-const KB_ALT={solo:{left:'ArrowLeft',right:'ArrowRight',jump:'ArrowUp',dive:'ArrowDown',hit:'Enter'},p1:{},p2:{hit:'Numpad1',smash:'Numpad2'}}; // extra keys, used only while not bound to anything
-const KB=(()=>{const v=store.get('kb',null)||{},o={};for(const s in KB_DEF){o[s]={...KB_DEF[s]};if(v[s])for(const a of KB_ACTS)if(typeof v[s][a]==='string')o[s][a]=v[s][a]}return o})();
+  p2:{left:'ArrowLeft',right:'ArrowRight',jump:'ArrowUp',dive:'ArrowDown',hit:'KeyL',drop:'KeyJ',smash:'KeyK'}};
+const KB_ALT={solo:{left:'ArrowLeft',right:'ArrowRight',jump:'ArrowUp',dive:'ArrowDown',hit:'Enter'},p1:{},p2:{hit:'Numpad1',smash:'Numpad2',drop:'Numpad3'}}; // extra keys, used only while not bound to anything
+const KB=(()=>{const v=store.get('kb2',null)||{},o={};for(const s in KB_DEF){o[s]={...KB_DEF[s]};if(v[s])for(const a of KB_ACTS)if(typeof v[s][a]==='string')o[s][a]=v[s][a]}return o})();
 const kbGroup=s=>s==='solo'?['solo']:['p1','p2'];
 function kbBound(s,code){for(const g of kbGroup(s))for(const a of KB_ACTS)if(KB[g][a]===code)return true;return false}
 function kbAlt(s,a){const c=KB_ALT[s][a];return c&&!kbBound(s,c)?c:null}
@@ -474,7 +473,7 @@ function kbShow(){document.querySelectorAll('#vKeys .seg button').forEach(b=>b.c
     b.textContent=kbWait===a?'press a key…':kLabel(kbScheme,a);if(kbWait===a)b.className='wait';b.onclick=()=>{kbWait=kbWait===a?null:a;kbShow()};r.append(l,b)}}
 function kbSet(code){const a=kbWait;kbWait=null;if(code!=='Escape'&&a){const old=KB[kbScheme][a];
     for(const g of kbGroup(kbScheme))for(const x of KB_ACTS)if(KB[g][x]===code&&!(g===kbScheme&&x===a))KB[g][x]=old; // key already used: swap
-    KB[kbScheme][a]=code;store.set('kb',KB)}kbShow()}
+    KB[kbScheme][a]=code;store.set('kb2',KB)}kbShow()}
 function localMove(){const k=local2()?(kHeld('p1','right')?1:0)-(kHeld('p1','left')?1:0):(kHeld('solo','right')?1:0)-(kHeld('solo','left')?1:0);return k||stickVal(joy.x)}
 const p2Move=()=>(kHeld('p2','right')?1:0)-(kHeld('p2','left')?1:0); // player 2 in "2 người 1 máy"
 let charge2=null; // player 2's HẤT CẦU hold
@@ -573,7 +572,7 @@ function menuView(v){for(const id of ['vMain','vCpu','vOnline','vHelp','vKeys'])
 $('bIntro').onclick=()=>{showMenu(false);status('');introT=0;introReset();state='intro'}; // back to the title screen
 $('bOnline').onclick=()=>{menuView('vOnline');status('')};$('bKeys').onclick=()=>{kbWait=null;menuView('vKeys');status('');kbShow()};
 document.querySelectorAll('#vKeys .seg button').forEach(b=>b.onclick=()=>{kbScheme=b.dataset.s;kbWait=null;kbShow()});
-$('kbReset').onclick=()=>{KB[kbScheme]={...KB_DEF[kbScheme]};if(kbScheme!=='solo'){const o=kbScheme==='p1'?'p2':'p1';for(const a of KB_ACTS)if(Object.values(KB[kbScheme]).includes(KB[o][a]))KB[o]={...KB_DEF[o]}}kbWait=null;store.set('kb',KB);kbShow()};$('bHelp').onclick=()=>{menuView('vHelp');status('')};
+$('kbReset').onclick=()=>{KB[kbScheme]={...KB_DEF[kbScheme]};if(kbScheme!=='solo'){const o=kbScheme==='p1'?'p2':'p1';for(const a of KB_ACTS)if(Object.values(KB[kbScheme]).includes(KB[o][a]))KB[o]={...KB_DEF[o]}}kbWait=null;store.set('kb2',KB);kbShow()};$('bHelp').onclick=()=>{menuView('vHelp');status('')};
 document.querySelectorAll('#menu .back').forEach(b=>b.onclick=()=>{menuView('vMain');status('')});
 for(const el of [...document.querySelectorAll('#menu .lvb'),$('bHost'),$('bJoin')])el.addEventListener('click',()=>{if(!CG&&matchMedia('(pointer:coarse)').matches&&!isFull())goFull(false)});
 // ---------- 2 người 1 máy: pick outfit + racket for each player ----------
@@ -796,7 +795,6 @@ function tryHit(pl){
   const shx=pl.x,shy=pl.y+SHOULDER,dx=(sh.x-shx)*pl.dir,dy=sh.y-shy;
   const reach=(human(pl)?REACH:1.05)+(rkOf(pl).s-5)*0.035;
   if(Math.hypot(dx,dy)<reach&&dx>-0.6&&sh.y>0.15){pl.hitDone=true;let t=pl.swingType;if(t==='smash'&&sh.y<2.15)t=human(pl)?'drive':'clear';
-    if(t==='clear'&&human(pl)&&!pl.lift&&Math.abs(pl.x-NETX)<NET_DROP_D&&sh.y<NET_DROP_H)t='drop'; // at the net with a low shuttle, CLEAR plays a soft net drop
     doShot(pl,t,pl.power)}
 }
 
@@ -1281,7 +1279,7 @@ function drawControls(){
   if(!touchDev){keycap(kLabel('solo','jump'),h.x,h.y-JR-38,kHeld('solo','jump'));keycap(kLabel('solo','dive'),h.x+46,h.y+JR+12,kHeld('solo','dive'));const wl=kLabel('solo','left');keycap(wl,Math.max(20+wl.length*5,h.x-JR-30),h.y,kHeld('solo','left'));keycap(kLabel('solo','right'),h.x+JR+30,h.y,kHeld('solo','right'))}
   ctx.globalAlpha=1;ctx.textBaseline='alphabetic';ctx.textAlign='center';
 }
-function kbLegend(s){const K=a=>keyName(KB[s][a]);return (s==='p1'?'PLAYER 1:  ':'PLAYER 2:  ')+K('left')+' '+K('right')+' run · '+K('jump')+' jump · '+K('dive')+' dive · '+K('hit')+' clear/drop · '+K('smash')+' smash'}
+function kbLegend(s){const K=a=>keyName(KB[s][a]);return (s==='p1'?'PLAYER 1:  ':'PLAYER 2:  ')+K('left')+' '+K('right')+' run · '+K('jump')+' jump · '+K('dive')+' dive · '+K('hit')+' clear · '+K('drop')+' drop · '+K('smash')+' smash'}
 function keycap(t,x,y,on){ctx.save();ctx.font='800 15px "Baloo 2",sans-serif';const w=Math.max(30,ctx.measureText(t).width+16),h=24;
   ctx.fillStyle=on?'rgba(255,225,77,0.95)':'rgba(15,10,35,0.78)';rr(x-w/2,y-h/2,w,h,6);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=on?'#fff':'rgba(255,255,255,0.75)';ctx.stroke();
   ctx.fillStyle=on?'#1b1530':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x,y+1);ctx.restore()}
@@ -1307,8 +1305,8 @@ function draw0(){
   const nm=mode==='cpu'?['BẠN','MÁY']:local2()?['NGƯỜI 1','NGƯỜI 2']:isGuest()?['BẠN BÈ','BẠN']:['BẠN','BẠN BÈ'];
   txt(nm[0],W/2-100,58,nm[0].length>4?20:24,'#7fb2ff');txt(nm[1],W/2+100,58,nm[1].length>4?20:24,'#ff8a96');
   txt(score.p+' - '+score.c,W/2,64,46,'#fff');
-  if(local2()&&state==='serve')txt(server==='p'?'Player 1 serves: press '+keyName(KB.p1.hit):'Player 2 serves: press '+keyName(KB.p2.hit),W/2,142,28,'#ffe14d');
-  else if(state==='serve'&&server===mePl().side)txt(touchDev?'CLEAR for a high deep serve, DROP for a short serve':'Press CLEAR ('+keyName(KB.solo.hit)+') to serve',W/2,142,30,'#ffe14d');
+  if(local2()&&state==='serve')txt(server==='p'?'Player 1 serves: '+keyName(KB.p1.hit)+' high, '+keyName(KB.p1.drop)+' short':'Player 2 serves: '+keyName(KB.p2.hit)+' high, '+keyName(KB.p2.drop)+' short',W/2,142,28,'#ffe14d');
+  else if(state==='serve'&&server===mePl().side)txt(touchDev?'CLEAR for a high deep serve, DROP for a short serve':'CLEAR ('+keyName(KB.solo.hit)+') high deep serve, DROP ('+keyName(KB.solo.drop)+') short serve',W/2,142,30,'#ffe14d');
   const mine=mePl().side,opp=mode==='cpu'?'Máy':'Bạn bè';
   if(local2()&&(state==='point'||state==='over')&&msg){txt(msg.text,W/2,250,58,'#ffe14d');txt((msg.w==='p'?'Người 1':'Người 2')+' ghi điểm',W/2,300,32,'#fff')}
   else if((state==='point'||state==='over')&&msg){const good=msg.w===mine;txt(msg.text,W/2,250,58,good?'#5cffb0':'#ff7a6a');txt(good?'Bạn ghi điểm!':opp+' ghi điểm',W/2,300,32,'#fff')}
