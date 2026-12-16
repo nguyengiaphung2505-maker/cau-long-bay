@@ -138,7 +138,8 @@ canvas{display:block;width:100%;height:100%}
 </div>
 <div id="vHelp" class="view hide">
 <p><b>Cần tròn bên trái:</b> kéo trái phải để chạy, kéo lên để nhảy, chéo lên phía sau để nhảy lùi, kéo xuống để lăn cứu cầu.</p>
-<p><b>Only 2 buttons:</b> <b>CLEAR</b> hits the shuttle high to the back of the court. Near the net with a low shuttle, CLEAR plays a soft net drop by itself. <b>SMASH</b> hits down hard when the shuttle is high; jump first for a JUMP SMASH. On a low shuttle SMASH becomes a fast drive.</p>
+<p><b>Phone / tablet:</b> CLEAR always hits high and deep, even from low near the floor. DROP plays a soft net drop (and a short serve).</p>
+<p><b>Computer, only 2 buttons:</b> <b>CLEAR</b> hits the shuttle high to the back of the court. Near the net with a low shuttle, CLEAR plays a soft net drop by itself. <b>SMASH</b> hits down hard when the shuttle is high; jump first for a JUMP SMASH. On a low shuttle SMASH becomes a fast drive.</p>
 <p><b>Local Co-op (keyboard):</b> Player 1: A D run, W jump, S dive, B clear, V smash. Player 2: arrow keys to run, jump and dive, K clear, L smash. Change keys in ⌨ Controls.</p>
 <p>Ai đạt 11 điểm trước (hơn 2 điểm) thì thắng.</p>
 <button class="small back">← Quay lại</button>
@@ -146,7 +147,7 @@ canvas{display:block;width:100%;height:100%}
 <p id="st"></p><p id="ver" style="opacity:.5;font-size:12px;margin:4px 0 0"></p>
 </div></div>
 <script>
-const BUILD='2026-12-16b'
+const BUILD='2026-12-16c'
 const POKI=!!window.POKI_BUILD,CG=!!(window.CG_BUILD||POKI); // CG = any game-portal build (CrazyGames or Poki); // CrazyGames build: no own fullscreen button, libraries shipped in the zip, CrazyGames SDK events; // bump on every release: both phones must run the same build to play online
 // ---------- language: Tiếng Việt / English ----------
 // Text is written in Vietnamese in the code; in English mode every piece of text on the canvas and in the menus
@@ -434,7 +435,9 @@ const keys={};
 const joy={id:null,cx:0,cy:0,x:0,y:0,up:false,dn:false};const JR=82;
 let slashes=[];
 const ABTN=[{id:'smash',label:'SMASH',r:74,col:'#ff5a3c',pos:()=>({x:W-118,y:H-112})},
-            {id:'hit',label:'HẤT CẦU',r:68,col:'#22b07d',pos:()=>({x:W-290,y:H-172})}]; // only 2 buttons: CLEAR turns into a net drop by itself when you are at the net and the shuttle is low
+            {id:'hit',label:'HẤT CẦU',r:68,col:'#22b07d',pos:()=>({x:W-290,y:H-172})},
+            {id:'drop',label:'BỎ NHỎ',r:52,col:'#c9a227',touchOnly:true,pos:()=>({x:W-445,y:H-74})}]; // phones/tablets: CLEAR always goes high and deep, DROP is its own button
+const abtns=()=>ABTN.filter(b=>!b.touchOnly||touchDev); // only 2 buttons: CLEAR turns into a net drop by itself when you are at the net and the shuttle is low
 const abDown={};
 const joyHome=()=>({x:150,y:H-112});
 function toLogical(e){return {x:(e.clientX-ox)/scale,y:(e.clientY-oy)/scale}}
@@ -487,7 +490,7 @@ function press(id,pw){
 }
 // HẤT CẦU charges while held: release to hit. Longer hold = higher and deeper.
 const CHARGE_T=0.6;let charge=null,outPow=0.85;
-function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait')return;press('hit',1)} // Phong: no power aiming, CLEAR always goes high and deep
+function chargeStart(src){if(state==='over'){press('hit');return}if(state==='menu'||state==='wait')return;press(src[0]==='p'&&touchDev?'lift':'hit',1)} // Phong: no power aiming, CLEAR always goes high and deep
 const TAP_DROP=0.15; // a light tap on HẤT CẦU (shorter than this) plays a drop shot instead
 function chargeEnd(src){return;if(!charge||charge.src!==src)return;const t=charge.t,pw=Math.min(1,t/chargeT());charge=null;if(t<TAP_DROP&&local2())press('drop');else press('hit',pw)}
 function act(pl,id,mv,pw){
@@ -496,6 +499,7 @@ function act(pl,id,mv,pw){
   else if(id==='jumpBack')jump(pl,true,mv);
   else if(id==='dive')dive(pl,Math.abs(mv)>0.3?Math.sign(mv):Math.sign(sh.x-pl.x)||pl.dir);
   else if(id==='hit')swing(pl,'clear',pw==null?0.85:pw);
+  else if(id==='lift')swing(pl,'clear',1,true); // touch CLEAR: always high and deep
   else if(id==='smash')swing(pl,'smash',0.9);
   else if(id==='drop')swing(pl,'drop',0);
 }
@@ -521,7 +525,7 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='intro'){end
   if(state==='over'){press('hit');return}
   if(p.x<W*0.5&&joy.id===null){joy.id=e.pointerId;
     joy.cx=Math.max(110,Math.min(W*0.5-110,p.x));joy.cy=Math.max(260,Math.min(H-110,p.y));joy.x=0;joy.y=0;joy.up=false;joyUpdate(p)}
-  else if(p.x>=W*0.5){let best=null,bd=1e9;for(const b of ABTN){const q=b.pos(),dd=Math.hypot(p.x-q.x,p.y-q.y)/b.r;if(dd<bd){bd=dd;best=b}}
+  else if(p.x>=W*0.5){let best=null,bd=1e9;for(const b of abtns()){const q=b.pos(),dd=Math.hypot(p.x-q.x,p.y-q.y)/b.r;if(dd<bd){bd=dd;best=b}}
     if(best&&bd<1.9){abDown[e.pointerId]=best.id;if(best.id==='hit')chargeStart('p'+e.pointerId);else press(best.id)}}
 });
 const up=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=0;joy.y=0;joy.up=false;joy.dn=false;if(isGuest())sendInput()}chargeEnd('p'+e.pointerId);delete abDown[e.pointerId]};
@@ -691,7 +695,7 @@ function onPeers(peers){
     if(g){net.mismatch=false;const i=g.presence.in;
       if(i&&typeof i==='object'){remote.mx=Math.max(-1,Math.min(1,+i.mx||0));
         const sq=i.s&&typeof i.s==='object'?i.s:{};
-        for(const id of ['jump','jumpBack','dive','hit','smash','drop']){const n=+sq[id]||0,o=remote.seen[id];
+        for(const id of ['jump','jumpBack','dive','hit','lift','smash','drop']){const n=+sq[id]||0,o=remote.seen[id];
           if(o===undefined){remote.seen[id]=n;continue}
           if(n>o){remote.seen[id]=n;if(state==='play'||state==='serve')act(C,id,remote.mx,id==='hit'?Math.max(0,Math.min(1,+i.p||0)):undefined)}}remote.charge=!!i.c}
       if(state==='wait'&&!rb){remote.seen={};LOOK.p=myLook();LOOK.c=cleanLook(g.presence.look,{o:1,r:0});if(net.room.p2p&&net.room.send){const seed=(Math.random()*2147483647)|0,id=Date.now()%1e9,lk={p:{...LOOK.p},c:{...LOOK.c},stam:STAM};rbStart(seed,id);net.room.presence({start:{seed,id,lk}}).catch(()=>{})}else newGame()}
@@ -765,10 +769,10 @@ function dive(pl,dir){if(pl.y>0.01||pl.dive>0||pl.down>0||state==='point'||state
   pl.dive=0.42;pl.diveDir=dir;pl.vx=dir*6.6;pl.vy=1.4;pl.diveHit=!human(pl)&&Math.random()<lv().whiff;pl.swing=0;sfx.jump();}
 function jump(pl,back,mv){if(pl.y>0.01||pl.dive>0||pl.down>0||state==='point'||state==='serve')return;pl.vy=back?3.3:3.6;pl.backJump=back;
   pl.vx=back?-pl.dir*4.0:(human(pl)?(mv||0)*4.2:pl.vx);sfx.jump()}
-function swing(pl,type,pw){
+function swing(pl,type,pw,lift){
   if(pl.swing>0.08||pl.dive>0||pl.down>0)return;
   if(state==='serve'){if(server===pl.side&&serveT>0.25&&pl.srv<=0){pl.srv=SRV;pl.srvType=type==='drop'?'serveShort':'serve';pl.srvPw=pw==null?0.75:pw;pl.vx=0}return}
-  pl.swing=SWING;pl.swingType=type;pl.power=pw;pl.hitDone=false;
+  pl.swing=SWING;pl.swingType=type;pl.power=pw;pl.hitDone=false;pl.lift=!!lift;
 }
 function tryDiveHit(pl){
   if(pl.diveHit||sh.held||lastHitter===pl.side||state!=='play')return;
@@ -782,7 +786,7 @@ function tryHit(pl){
   const shx=pl.x,shy=pl.y+SHOULDER,dx=(sh.x-shx)*pl.dir,dy=sh.y-shy;
   const reach=(human(pl)?REACH:1.05)+(rkOf(pl).s-5)*0.035;
   if(Math.hypot(dx,dy)<reach&&dx>-0.6&&sh.y>0.15){pl.hitDone=true;let t=pl.swingType;if(t==='smash'&&sh.y<2.15)t=human(pl)?'drive':'clear';
-    if(t==='clear'&&human(pl)&&Math.abs(pl.x-NETX)<NET_DROP_D&&sh.y<NET_DROP_H)t='drop'; // at the net with a low shuttle, CLEAR plays a soft net drop
+    if(t==='clear'&&human(pl)&&!pl.lift&&Math.abs(pl.x-NETX)<NET_DROP_D&&sh.y<NET_DROP_H)t='drop'; // at the net with a low shuttle, CLEAR plays a soft net drop
     doShot(pl,t,pl.power)}
 }
 
@@ -1245,7 +1249,7 @@ function drawControls(){
   ctx.restore();
   // action buttons
   const downs=Object.values(abDown),now=performance.now()/1000;
-  for(const b of ABTN){const q=b.pos(),dn=downs.includes(b.id)||(b.id==='hit'&&!!charge),[c1,c2]=BTN_COL[b.id];
+  for(const b of abtns()){const q=b.pos(),dn=downs.includes(b.id)||(b.id==='hit'&&!!charge),[c1,c2]=BTN_COL[b.id];
     const r=dn?b.r*0.93:b.r;
     if(b.id==='hit'&&charge){const k=Math.min(1,charge.t/chargeT()),cc=k<0.35?'#7fe0ff':k<0.8?'#3ee08a':'#ffd23a';
       // power ring around the button: fills while held, ticks show where a push becomes a clear and a deep clear
@@ -1293,7 +1297,7 @@ function draw0(){
   txt(nm[0],W/2-100,58,nm[0].length>4?20:24,'#7fb2ff');txt(nm[1],W/2+100,58,nm[1].length>4?20:24,'#ff8a96');
   txt(score.p+' - '+score.c,W/2,64,46,'#fff');
   if(local2()&&state==='serve')txt(server==='p'?'Player 1 serves: press '+keyName(KB.p1.hit):'Player 2 serves: press '+keyName(KB.p2.hit),W/2,142,28,'#ffe14d');
-  else if(state==='serve'&&server===mePl().side)txt(touchDev?'Press CLEAR to serve':'Press CLEAR ('+keyName(KB.solo.hit)+') to serve',W/2,142,30,'#ffe14d');
+  else if(state==='serve'&&server===mePl().side)txt(touchDev?'CLEAR for a high deep serve, DROP for a short serve':'Press CLEAR ('+keyName(KB.solo.hit)+') to serve',W/2,142,30,'#ffe14d');
   const mine=mePl().side,opp=mode==='cpu'?'Máy':'Bạn bè';
   if(local2()&&(state==='point'||state==='over')&&msg){txt(msg.text,W/2,250,58,'#ffe14d');txt((msg.w==='p'?'Người 1':'Người 2')+' ghi điểm',W/2,300,32,'#fff')}
   else if((state==='point'||state==='over')&&msg){const good=msg.w===mine;txt(msg.text,W/2,250,58,good?'#5cffb0':'#ff7a6a');txt(good?'Bạn ghi điểm!':opp+' ghi điểm',W/2,300,32,'#fff')}
@@ -1402,7 +1406,7 @@ function rbRecv(m){
   if(!rb||!m||typeof m!=='object')return;
   if(Array.isArray(m.i)&&Number.isFinite(m.t0)){const side=rb.op;
     m.i.forEach((a,k)=>{const t=m.t0+k;if(rb.inp[side][t]||!Array.isArray(a))return;
-      const v={m:Math.max(-100,Math.min(100,a[0]|0)),c:a[1]?1:0,e:Array.isArray(a[2])?a[2].filter(e=>Array.isArray(e)&&['jump','jumpBack','dive','hit','smash','drop'].includes(e[0])).map(e=>[e[0],+e[1]|0]):[]};
+      const v={m:Math.max(-100,Math.min(100,a[0]|0)),c:a[1]?1:0,e:Array.isArray(a[2])?a[2].filter(e=>Array.isArray(e)&&['jump','jumpBack','dive','hit','lift','smash','drop'].includes(e[0])).map(e=>[e[0],+e[1]|0]):[]};
       rb.inp[side][t]=v;delete rb.inp[side][t-600];
       if(t<rb.tick&&rb.used[t]&&!sameIn(rb.used[t][side],v))rb.rollTo=Math.min(rb.rollTo,t)});
     while(rb.inp[side][rb.rk+1])rb.rk++;
