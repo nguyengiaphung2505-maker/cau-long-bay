@@ -605,6 +605,10 @@ document.querySelectorAll('#menu .lvb').forEach(b=>b.onclick=()=>{LV=b.dataset.l
 function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
 // Online room: direct WebRTC (PeerJS) when the two phones can reach each other,
 // otherwise a relay through a public MQTT broker (works on any 4G / school / company network).
+// Cloudflare TURN (servers in Vietnam too): the Worker at this address hands out short-lived logins. Empty = not set up yet.
+const TURN_URL='';
+async function turnServers(){if(!TURN_URL||CG)return null;try{const c=new AbortController(),t=setTimeout(()=>c.abort(),3000);
+  const r=await fetch(TURN_URL,{signal:c.signal,cache:'no-store'});clearTimeout(t);if(!r.ok)return null;const j=await r.json();return Array.isArray(j.iceServers)?j.iceServers:j.iceServers?[j.iceServers]:null}catch(e){return null}}
 const RELAYS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 function relayConnect(code,role,onData){
   return new Promise(async res=>{
@@ -636,7 +640,8 @@ async function peerRoom(role,code){
   // 2) direct link
   const peerP=(async()=>{
     if(!window.Peer)await loadScript(CG?'peerjs.min.js':'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js');
-    const id='caulongbay-v1-'+code,opts=window.PEER_OPTS||{config:{iceServers:[
+    const cf=window.PEER_OPTS?null:await turnServers(); // nearby Cloudflare TURN first, the old far-away ones as backup
+    const id='caulongbay-v1-'+code,opts=window.PEER_OPTS||{config:{iceServers:[...(cf||[]),
       {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
       {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}]}};
     peer=role==='host'?new window.Peer(id,opts):new window.Peer(opts);
